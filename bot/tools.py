@@ -1,5 +1,6 @@
 from datetime import timedelta
 import json
+import logging
 from bot.database import (
     to_iso,
     utc_now,
@@ -14,6 +15,8 @@ from bot.database import (
     delete_todo,
     complete_todo,
 )
+
+logger = logging.getLogger(__name__)
 
 TOOL_SCHEMA = [
     {
@@ -205,4 +208,5 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
 
         return json.dumps({"error": f"Unknown tool."})
     except Exception as exc:
+        logger.exception("execute_tool failure: name=%s args=%s", name, args)
         return json.dumps({"error": str(exc)})
