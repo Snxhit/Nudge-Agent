@@ -267,3 +267,22 @@ async def delete_todo(acc_id: int, todo_id: int) -> bool:
         cursor = await db.execute("DELETE FROM todos WHERE id = ? AND account_id = ?", (todo_id, acc_id))
         await db.commit()
         return cursor.rowcount > 0
+
+async def fetch_newly_overdue_todos(platform: str = "telegram") -> list[dict]:
+    now_iso = to_iso(utc_now())
+    async with get_db() as db:
+        cursor = await db.execute(
+            """
+            SELECT id, account_id, title, due_at, source_chat_id
+            FROM todos
+            WHERE source_platform = ? AND status = 'active' AND due_at <= ?
+            ORDER BY due_at ASC
+            """,
+            (platform, now_iso),
+        )
+        return [dict(r) for r in await cursor.fetchall()]
+
+async def mark_overdue_prompted(todo_id: int):
+    async with get_db() as db:
+        await db.execute("UPDATE todos SET status = 'overdue_prompted' WHERE id = ?", (todo_id,))
+        await db.commit()
