@@ -29,9 +29,9 @@ async def process_tick(context: ContextTypes.DEFAULT_TYPE):
         keyboard = InlineKeyboardMarkup(
             [
                 [
-                    InlineKeyboardButton("Custom Extend", callback_data=""),
-                    InlineKeyboardButton("Edit Agenda & Extend", callback_data=""),
-                    InlineKeyboardButton("Delete", callback_data=""),
+                    InlineKeyboardButton("Custom Extend", callback_data=f"todo_ext_custom:{todo_id}"),
+                    InlineKeyboardButton("Edit Agenda & Extend", callback_data=f"todo_edit:{todo_id}"),
+                    InlineKeyboardButton("Delete", callback_data=f"todo_delete:{todo_id}"),
                 ],
             ]
         )

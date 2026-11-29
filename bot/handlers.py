@@ -5,7 +5,7 @@ from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account
+from bot.database import get_or_create_account, to_iso, utc_now, delete_todo, update_todos
 
 logger = logging.getLogger(__name__)
 
@@ -44,3 +44,29 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply = f"Error: `{exc}`"
 
     await update.message.reply_text(reply)
+
+async def handle_todo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user = update.effective_user
+    chat = update.effective_chat
+    if not query or not query.data or not user or not chat:
+        return
+
+    await query.answer()
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+
+    action, raw_id = query.data.split(":", 1)
+    todo_id = int(raw_id)
+
+    if action == "todo_ext_custom":
+        await query.edit_message_text(f"Reply with the new deadline for Todo [#{todo_id}] with the todo id.")
+
+    elif action == "todo_edit":
+        await query.edit_message_text(f"Reply with the new deadline and revised agenda for Todo [#{todo_id}] with the todo id.")
+
+    elif action == "todo_delete":
+        deleted = await delete_todo(acc_id=acc_id, todo_id=todo_id)
+        if deleted:
+            await query.edit_message_text(f"Deleted todo [#{todo_id}] and its linked reminders.")
+        else:
+            await query.edit_message_text(f"Couldn't delete todo [#{todo_id}].")
