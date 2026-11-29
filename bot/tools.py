@@ -112,7 +112,7 @@ TOOL_SCHEMA = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "todo_id": {"type": "string", "description": "Numeric ID of the todo to be edited."},
+                    "todo_id": {"type": "number", "description": "Numeric ID of the todo to be edited."},
                     "new_title": {"type": "string", "description": "The updated task description. (Optional)"},
                     "new_due_at_utc": {"type": "string", "description": "Updated deadline in UTC. (Optional)"},
                     "extended_hours": {"type": "number", "description": "Alternatively, add this many hours from NOW as the new deadline for this todo."},
@@ -138,7 +138,7 @@ TOOL_SCHEMA = [
     {
         "type": "function",
         "function": {
-            "name": "detete_todo",
+            "name": "delete_todo",
             "description": "Remove a todo along with its linked reminders.",
             "parameters": {
                 "type": "object",
@@ -186,12 +186,12 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
                 return json.dumps({"error": "Provide due_at_utc or due_in_hours!"})
             created = await insert_todo(acc_id=acc_id, title=args["title"], due_at_iso=due_iso, platform=platform, chat_id=chat_id)
             return json.dumps({"status": "created", **created})
-        elif name == "list_todo":
+        elif name == "list_todos":
             todos = await fetch_active_todos(acc_id=acc_id)
-            return json.dump({"count": len(todos), "todos": todos})
+            return json.dumps({"count": len(todos), "todos": todos})
         elif name == "update_todo":
-            new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extend_hours"))
-            updated = await update_todos(acc_id=acc_id, todo_id=int(args["todo_id"]), new_title=args.get["new_title"], new_due_at=new_due)
+            new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extended_hours"))
+            updated = await update_todos(acc_id=acc_id, todo_id=int(args["todo_id"]), new_title=args.get("new_title"), new_due_at=new_due)
             if not updated:
                 return json.dumps({"error": f"Todo #{args['todo_id']} not found."})
             return json.dumps({"status": "updated", **updated})
