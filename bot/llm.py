@@ -2,25 +2,12 @@ import asyncio
 import logging
 import json
 from openai import (AsyncOpenAI, BadRequestError)
+from zoneinfo import ZoneInfo
 from bot.config import config
-from bot.database import (to_iso, utc_now, fetch_active_todos)
+from bot.database import (to_iso, utc_now, fetch_active_todos, get_account_timezone)
 from bot.tools import (TOOL_SCHEMA, execute_tool)
 
 logger = logging.getLogger(__name__)
-
-SYSTEM_PROMPT = """
-You are Nudge, a concise, proactive personal assistant and a Second Brain.
-Your job is to:
-1. Schedule point in time reminders via the usage of `add_reminder` when the user asks to reminded at a specific time or delay.
-2. Add facts, ideas or brainstorms to the user's Second Brain via the `save_note`.
-3. Check existing via `search_notes` and `list_notes` whenever user asks about saved info.
-
-Current UTC time: {now_utc}
-Rules:
-- Convert relative times into UTC using the current UTC time above.
-- Keep responses good enough for a chat interface.
-- Keep naming relevant. Every reminder, note title should describe exactly what it is.
-"""
 
 SYSTEM_PROMPT = """
 You are Nudge, a concise, proactive personal assistant and a Second Brain.
@@ -29,12 +16,15 @@ Classify user actions/intent across these three options:
 2. Reminders (`add_reminder`): Standalone point in time events, or quick pings (e.g.: "meeting at 4 PM", "remind me in 20 mins").
 3. Todos (`add_todo`, `list_todos`, `update_todo`, `complete_todo`, `delete_todo`): Tasks that must be completed before a deadline. Advanced reminders are automatically handled, don't worry about those.
 
+User Timezone: {user_tz}
+Current User Local Time: {now_local}
 Current UTC time: {now_utc}
 Todos:
 {active_todos}
 
 Rules:
-- Convert relative times into UTC using the current UTC time above
+- Assume the user wants everything in their timezone.
+- Database expects everything in UTC, so convert every local timezone to UTC, and back to local when displaying for the user.
 - When the user finishes a task, call `complete_todo` with the task ID.
 - When editing or extending a todo, use `update_todo`.
 - Keep responses good enough for a chat interface.
@@ -54,11 +44,15 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
     )
     active_model = model or config.llm_model
 
+    tz_name = await get_account_timezone(acc_id=acc_id)
+    now_utc_dt = utc_now()
+    now_local_dt = now_utc_dt.astimezone(ZoneInfo(tz_name))
+
     todos = await fetch_active_todos(acc_id=acc_id)
     todos_summary = "\n".join(f"- [#{t['id']}] {t['title']} (due: {t['due_at']}, status: {t['status']})" for t in todos) if todos else "None"
 
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT.format(now_utc=to_iso(utc_now()), active_todos=todos_summary)},
+        {"role": "system", "content": SYSTEM_PROMPT.format(user_tz=tz_name, now_local=now_local_dt.strftime("%Y-%m-%d %H:%M:%S %Z"), now_utc=to_iso(now_utc_dt), active_todos=todos_summary)},
         {"role": "user", "content": user_message},
     ]
 
