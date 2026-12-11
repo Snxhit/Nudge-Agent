@@ -1,11 +1,12 @@
 import logging
 import asyncio
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from telegram import Update
 from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, delete_todo, update_todos
+from bot.database import get_or_create_account, to_iso, utc_now, delete_todo, update_todos, get_account_timezone, update_account_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,44 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     account_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
-    await update.message.reply_text(f"Hey {user.first_name}! Acc ID: #{account_id}")
+    await update.message.reply_text(
+        f"Hey {user.first_name}, I'm Nudge, your new second brain, here to help keep track of your life!\n"
+        "I can help make notes, add todo list items and give you reminders.\n\n"
+        "Commands:\n"
+        "> /todo - Lists active and overdue todos\n"
+        "> /timezone <area/city> - Set your local timezone (e.g.: /timezone America/New_York)"
+    )
+
+async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+
+    if not context.args:
+        current_tz = await get_account_timezone(acc_id=acc_id)
+        local_now = utc_now().astimezone(ZoneInfo(current_tz)).strftime("%Y-%m-%d %H:%M %Z")
+        await update.message.reply_text(
+            f"Current timezone: {current_tz} ({local_now})\n"
+            "Usage: /timezone America/New_York (or Europe/London, Asia/Kolkata)"
+        )
+        return
+
+    tz_candidate = context.args[0].strip()
+    try:
+        tz_obj = ZoneInfo(tz_candidate)
+    except ZoneInfoNotFoundError:
+        await update.message.reply_text(
+            f"Unknown timezone `{tz_candidate}`!\n"
+            "Use a standard IANA name."
+        )
+        return
+
+    await update_account_timezone(acc_id, tz_candidate)
+    local_now = utc_now().astimezone(tz_obj).strftime("%Y-%m-%d %H:%M %Z")
+    await update.message.reply_text(f"Timezone updated to {tz_candidate} (local time: {local_now})")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
