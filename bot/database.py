@@ -286,3 +286,14 @@ async def mark_overdue_prompted(todo_id: int):
     async with get_db() as db:
         await db.execute("UPDATE todos SET status = 'overdue_prompted' WHERE id = ?", (todo_id,))
         await db.commit()
+
+async def get_account_timezone(acc_id: int) -> str:
+    async with get_db() as db:
+        cursor = await db.execute("SELECT timezone FROM accounts WHERE id = ?", (acc_id,))
+        row = await cursor.fetchone()
+        return row["timezone"] if row else "UTC"
+
+async def update_account_timezone(acc_id: int, tz_name: str) -> None:
+    async with get_db() as db:
+        await db.execute("UPDATE accounts SET timezone = ? WHERE id = ?", (tz_name, acc_id))
+        await db.commit()
