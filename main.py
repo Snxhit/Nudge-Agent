@@ -1,7 +1,7 @@
 import logging
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler
 from bot.config import config
-from bot.handlers import start_command, handle_message, error_handler, handle_todo_callback, timezone_command, todo_command, setkey_command
+from bot.handlers import start_command, handle_message, error_handler, handle_todo_callback, timezone_command, todo_command, setkey_command, clearkey_command
 from bot.database import init_db
 from bot.scheduler import process_tick
 
@@ -15,6 +15,7 @@ def main():
     app = Application.builder().token(config.telegram_token).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start_command))
     app.add_handler(CommandHandler("setkey", setkey_command))
+    app.add_handler(CommandHandler("clearkey", clearkey_command))
     app.add_handler(CommandHandler("timezone", timezone_command))
     app.add_handler(CommandHandler("todo", todo_command))
     app.add_handler(CallbackQueryHandler(handle_todo_callback, pattern=r"^todo_"))

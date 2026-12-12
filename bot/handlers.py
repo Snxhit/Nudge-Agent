@@ -7,7 +7,7 @@ from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,16 @@ async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await set_account_llm_config(acc_id, base_url, api_key, model)
     await status_msg.edit_text(f"New config was encrypted and safely saved!")
+
+async def clearkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return None
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    await clear_account_llm_config(acc_id)
+    await update.message.reply_text("Removed your BYOK credentials. Will now use the Hosted Default!")
 
 async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
