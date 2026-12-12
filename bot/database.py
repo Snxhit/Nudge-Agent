@@ -208,25 +208,23 @@ async def fetch_active_todos(acc_id: int) -> list[dict]:
         )
         return [dict(r) for r in await cursor.fetchall()]
 
-async def update_todos(acc_id: int, todo_id: int, new_title: str | None = None, new_due_at: str | None = None) -> dict | None:
+async def update_todos(acc_id: int, todo_id: int, new_title: str | None = None, new_due_at_iso: str | None = None) -> dict | None:
     async with get_db() as db:
-        cursor = await db.execute("SELECT * FROM todos WHERE id = ? AND account_id = ?", (todo_id, acc_id))
+        cursor = await db.execute(
+            "SELECT * FROM todos WHERE id = ? AND account_id = ? AND status != 'completed'",
+            (todo_id, acc_id),
+        )
         row = await cursor.fetchone()
         if not row:
             return None
 
         title = new_title.strip() if new_title else row["title"]
-        due_dt = parse_iso(new_due_at) if new_due_at else parse_iso(row["due_at"])
-        normalized_iso = to_iso(due_dt)
+        due_dt = parse_iso(new_due_at_iso) if new_due_at_iso else parse_iso(row["due_at"])
+        normalized_due = to_iso(due_dt)
 
-        await db.execute(
-            """
-            UPDATE todos
-            SET title = ?, due_at = ?, status = 'active'
-            WHERE id = ? AND account_id = ?
-            """,
-            (title, normalized_iso, todo_id, acc_id),
-        )
+        await db.execute("UPDATE todos SET title = ?, due_at = ?, status = 'active' WHERE id = ? AND account_id = ?", (title, normalized_due, todo_id, acc_id))
+
+        await db.execute("DELETE FROM reminders WHERE todo_id = ? AND is_sent = 0", (todo_id,))
 
         lead_iso = _compute_lead_reminder_iso(due_dt)
         if lead_iso:
@@ -239,10 +237,10 @@ async def update_todos(acc_id: int, todo_id: int, new_title: str | None = None, 
             )
 
         await db.commit()
-        return  {
+        return {
             "todo_id": todo_id,
             "title": title,
-            "due_at_utc": normalized_iso,
+            "due_at_utc": normalized_due,
             "reminder_scheduled_utc": lead_iso,
         }
 
