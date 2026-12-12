@@ -7,7 +7,8 @@ from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config
+from bot.config import config
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,31 @@ async def todo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text("\n".join(lines))
 
+async def usage_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return None
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    byok = await get_account_llm_config(acc_id)
+
+    if byok:
+        await update.message.reply_text("Mode: BYOK\nDaily limit: Unlimited.")
+        return
+
+    if user.id == config.admin_uid:
+        await update.message.reply_text("Mode: Admin\nDaily limit: Unlimited.")
+        return
+
+    used = await get_usage_count_today(acc_id)
+    limit = config.daily_limit
+    await update.message.reply_text(
+        "Hosted Default Free Usage (Resets at 00:00 UTC)\n"
+        f"Today: {used} / {limit} messages\n\n"
+        "You can use your own API for unlimited usage! Run `/setkey`."
+    )
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     chat = update.effective_chat
@@ -177,6 +203,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         base_url = byok['base_url']
         api_key = byok['api_key']
         model = byok['model']
+
+    if not byok and user.id != config.admin_uid:
+        allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
+        if not allowed:
+            await update.message.reply_text(f"You've reached today's request limit. ({config.daily_limit} msgs/day.)\nLimit will reset at UTC 00:00.\n\nSlash commands will still work. Try `/todos`!")
 
     try:
         reply = await run_agent(
