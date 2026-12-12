@@ -335,3 +335,29 @@ async def clear_account_llm_config(acc_id: int):
             (acc_id,),
         )
         await db.commit()
+
+async def check_and_increment_usage(acc_id: int, daily_limit: int) -> tuple[bool, int]:
+    today_utc = utc_now().strftime("%Y-%m-%d")
+    async with get_db() as db:
+        cursor = await db.execute("SELECT daily_req_count, daily_req_date FROM accounts WHERE id = ?", (acc_id,))
+        row = await cursor.fetchone()
+        if not row:
+            return False, 0
+
+        count = row["daily_req_count"] if row["daily_req_date"] == today_utc else 0
+        if count >= daily_limit:
+            return False, count
+
+        new_count = count + 1
+        await db.execute("UPDATE accounts SET daily_req_count = ?, daily_req_date = ? WHERE id = ?", new_count, today_utc, acc_id)
+        await db.commit()
+        return True, new_count
+
+async def get_usage_count_today(acc_id: int) -> int:
+    today_utc = utc_now().strftime("%Y-%m-%d")
+    async with get_db() as db:
+        cursor = await db.execute("SELECT daily_req_count, daily_req_date FROM accounts where id = ?", (acc_id,))
+        row = await cursor.fetchone()
+        if not row or row["daily_req_date"] != today_utc:
+            return 0
+        return row["daily_req_count"]
