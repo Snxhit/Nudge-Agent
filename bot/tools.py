@@ -8,6 +8,8 @@ from bot.database import (
     insert_reminder,
     insert_note,
     query_notes,
+    delete_note,
+    update_note,
     fetch_recent_notes,
     insert_todo,
     update_todos,
@@ -58,6 +60,36 @@ TOOL_SCHEMA = [
                 "type": "object",
                 "properties": {
                     "limit": {"type": "integer", "description": "Max number of notes to return (Default 10)"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_note",
+            "description": "Update the title, type, content, etc. of a pre-existing note.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "note_id": {"type": "number", "description": "Numeric ID of the note that is to be edited."},
+                    "new_title": {"type": "string", "description": "The updated note title. (Optional)"},
+                    "new_content": {"type": "string", "description": "The updated content stored inside the note. (Optional)"},
+                    "new_category": {"type": "string", "description": "The updated note category. (Optional)"},
+                },
+                "required": ["note_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_note",
+            "description": "Delete a todo from the user's todo list.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "note_id": {"type": "integer", "description": "Numeric ID of the note that is to be deleted."},
                 },
             },
         },
@@ -117,8 +149,6 @@ TOOL_SCHEMA = [
                 "properties": {
                     "todo_id": {"type": "number", "description": "Numeric ID of the todo to be edited."},
                     "new_title": {"type": "string", "description": "The updated task description. (Optional)"},
-                    "new_due_at_utc": {"type": "string", "description": "Updated deadline in UTC. (Optional)"},
-                    "extended_hours": {"type": "number", "description": "Alternatively, add this many hours from NOW as the new deadline for this todo."},
                 },
                 "required": ["todo_id"],
             },
@@ -183,6 +213,11 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             limit = min(int(args.get("limit", 10)), 25)
             notes = await fetch_recent_notes(acc_id=acc_id, limit=limit)
             return json.dumps({"count": len(notes), "notes": notes})
+        elif name == "update_note":
+            updated = await update_note(acc_id=acc_id, note_id=int(args["note_id"]), title=args.get("new_title"), content=args.get("new_content"), category=args.get("new_category"))
+        elif name == "delete_note":
+            ok = await delete_note(acc_id=acc_id, note_id=int(args["note_id"]))
+            return json.dumps({"status": "deleted" if ok else "not_found", "note_id": args["todo_id"]})
         elif name == "add_todo":
             due_iso = _resolve_due_iso(args.get("due_at_utc"), args.get("due_in_hours"))
             if not due_iso:
@@ -202,7 +237,7 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             ok = await complete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "completed" if ok else "not_found", "todo_id": args["todo_id"]})
         elif name == "delete_todo":
-            ok =  await delete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
+            ok = await delete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "todo_id": args["todo_id"]})
 
 
