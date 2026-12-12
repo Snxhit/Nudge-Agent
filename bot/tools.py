@@ -214,7 +214,11 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             notes = await fetch_recent_notes(acc_id=acc_id, limit=limit)
             return json.dumps({"count": len(notes), "notes": notes})
         elif name == "update_note":
-            updated = await update_note(acc_id=acc_id, note_id=int(args["note_id"]), title=args.get("new_title"), content=args.get("new_content"), category=args.get("new_category"))
+            note_id = int(args["note_id"])
+            updated = await update_note(acc_id=acc_id, note_id=note_id, title=args.get("new_title"), content=args.get("new_content"), category=args.get("new_category"))
+            if not updated:
+                return json.dumps({"status": "not_found", "note_id": note_id})
+            return json.dumps({"status": "updated"})
         elif name == "delete_note":
             ok = await delete_note(acc_id=acc_id, note_id=int(args["note_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "note_id": args["todo_id"]})
