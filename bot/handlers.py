@@ -1,12 +1,13 @@
 import logging
 import asyncio
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from openai import (AsyncOpenAI, BadRequestError)
 from telegram import Update
 from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,30 @@ async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Presets: `gemini`, `openai`, `groq`, `openrouter`, `hackclub`."
         )
         return
+
+    provider_or_url = args[0].strip()
+    api_key = args[1].strip()
+
+    if provider_or_url.lower() in PROVIDER_PRESETS:
+        base_url, default_model = PROVIDER_PRESETS[provider_or_url.lower()]
+        model = args[2].strip() if len(args) >= 3 else default_model
+    else:
+        if len(args) < 3:
+            await chat.send_message("When passing custom URL, please also pass a model.\n`/setkey url api_key model`")
+            return
+        base_url = provider_or_url
+        model = args[2].strip()
+
+    status_msg = await chat.send_message("Verifiyng API credentials...")
+    try:
+        test_client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        await test_client.chat.completions.create(model=model, messages=[{"role": "user", "content": "ping pong"}], max_tokens=1)
+    except Exception as exc:
+        await status_msg.edit_text(f"!! Key verification failed!\n`{exc}`")
+        return
+
+    await set_account_llm_config(acc_id, base_url, api_key, model)
+    await status_msg.edit_text(f"New config was encrypted and safely saved!")
 
 async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
