@@ -6,7 +6,7 @@ from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, delete_todo, update_todos, get_account_timezone, update_account_timezone
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,29 @@ async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update_account_timezone(acc_id, tz_candidate)
     local_now = utc_now().astimezone(tz_obj).strftime("%Y-%m-%d %H:%M %Z")
     await update.message.reply_text(f"Timezone updated to {tz_candidate} (local time: {local_now})")
+
+async def todo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    tz_name = await get_account_timezone(acc_id)
+    tz_obj = ZoneInfo(tz_name)
+    todos = await fetch_active_todos(acc_id=acc_id)
+
+    if not todos:
+        await update.message.reply_text("No active todos. You're all caught up!")
+        return
+
+    lines = [f"Active Todos ({tz_name}):\n"]
+    for t in todos:
+        local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
+        prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
+        lines.append(f"{prefix} [#{t['id']}] {t['title']} - due {local_due}")
+
+    await update.message.reply_text("\n".join(lines))
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
