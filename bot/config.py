@@ -18,6 +18,7 @@ class Config:
     llm_api_key: str
     llm_model: str
     database_path: str
+    fernet_key: str
 
 config = Config(
     telegram_token=_require_env("TELEGRAM_BOT_TOKEN"),
@@ -26,4 +27,5 @@ config = Config(
     llm_api_key=_require_env("LLM_API_KEY"),
     llm_model=_require_env("LLM_MODEL"),
     database_path=os.getenv("DATABASE_PATH", "data/nudge.db"),
+    fernet_key=_require_env("FERNET_ENCRYPTION_KEY"),
 )
