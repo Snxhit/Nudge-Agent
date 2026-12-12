@@ -181,6 +181,12 @@ async def mark_reminder_sent(reminder_id: int):
         await db.execute("UPDATE reminders SET is_sent = 1 WHERE id = ?", (reminder_id,))
         await db.commit()
 
+async def delete_reminder(acc_id: int, reminder_id: int) -> bool:
+    async with get_db() as db:
+        cursor = await db.execute("DELETE FROM reminders WHERE id = ? AND account_id = ? AND is_sent = 0", (reminder_id, acc_id))
+        await db.commit()
+        return cursor.rowcount > 0
+
 async def insert_todo(acc_id: int, title: str, due_at_iso: str, platform: str, chat_id: str | int) -> dict:
     now_iso = to_iso(utc_now())
     due_dt = parse_iso(due_at_iso)
