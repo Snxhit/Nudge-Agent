@@ -3,6 +3,7 @@ import aiosqlite
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from bot.config import config
+from bot.crypto import encrypt_secret, decrypt_secret
 from contextlib import asynccontextmanager
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -296,4 +297,41 @@ async def get_account_timezone(acc_id: int) -> str:
 async def update_account_timezone(acc_id: int, tz_name: str) -> None:
     async with get_db() as db:
         await db.execute("UPDATE accounts SET timezone = ? WHERE id = ?", (tz_name, acc_id))
+        await db.commit()
+
+async def set_account_llm_config(acc_id: int, base_url: str, api_key: str, model: str):
+    enc_key = encrypt_secret(api_key)
+    async with get_db() as db:
+        await db.execute(
+            """
+            UPDATE accounts
+            SET llm_base_url = ?, llm_api_key_enc = ?, llm_model = ?
+            WHERE id = ?
+            """,
+            (base_url.strip(), enc_key, model.strip(), acc_id)
+        )
+        await db.commit()
+
+async def get_account_llm_config(acc_id: int) -> dict | None:
+    async with get_db() as db:
+        cursor = await db.execute("SELECT llm_base_url, llm_api_key_enc, llm_model FROM accouts WHERE id = ?", (acc_id,))
+        row = await cursor.fetchone()
+        if not row or not row["llm_api_key_enc"]:
+            return None
+        return {
+            "base_url": row["llm_base_url"],
+            "api_key": decrypt_secret(row["llm_api_key_enc"]),
+            "model": row["llm_model"],
+        }
+
+async def clear_account_llm_config(acc_id: int):
+    async with get_db() as db:
+        await db.execute(
+            """
+            UPDATE accounts
+            SET llm_base_url = NULL, llm_api_key_enc = NULL, llm_model = NULL
+            WHERE id = ?
+            """,
+            (acc_id,),
+        )
         await db.commit()

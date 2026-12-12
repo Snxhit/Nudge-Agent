@@ -1,6 +1,9 @@
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     timezone TEXT NOT NULL DEFAULT 'UTC',
+    llm_base_url TEXT,
+    llm_api_key_enc TEXT,
+    llm_model TEXT,
     created_at TEXT NOT NULL
 );
 
