@@ -130,6 +130,25 @@ async def fetch_recent_notes(acc_id: int, limit: int = 10) -> list[dict]:
         )
         return [dict(r) for r in await cursor.fetchall()]
 
+async def update_note(acc_id: int, note_id: int, title: str | None = None, content: str | None = None) -> bool:
+    async with get_db() as db:
+        cursor = await db.execute("SELECT title, content FROM notes WHERE id = ? AND account_id = ?", (note_id, acc_id))
+        row = await cursor.fetchone()
+        if not row:
+            return False
+        await db.execute(
+            "UPDATE notes SET title = ?, content = ?, WHERE id = ? AND account_id = ?",
+            (title.strip() if title else row["title"], content.strip() if content else row["content"], note_id, acc_id),
+        )
+        await db.commit()
+        return True
+
+async def delete_note(acc_id: int, note_id: int) -> bool:
+    async with get_db() as db:
+        cursor = await db.execute("DELETE FROM notes WHERE id = ? AND account_id = ?", (note_id, acc_id))
+        await db.commit()
+        return cursor.rowcount > 0
+
 async def insert_reminder(acc_id: int, platform: str, chat_id: str | int, message: str, due_at_iso: str, todo_id: int | None = None):
     async with get_db() as db:
         cursor = await db.execute(
