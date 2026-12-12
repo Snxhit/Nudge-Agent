@@ -157,12 +157,26 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
 
+    byok = await get_account_llm_config(acc_id=acc_id)
+
+    base_url = None
+    api_key = None
+    model = None
+
+    if byok:
+        base_url = byok['base_url']
+        api_key = byok['api_key']
+        model = byok['model']
+
     try:
         reply = await run_agent(
             user_message=update.message.text,
             acc_id=acc_id,
             platform="telegram",
-            chat_id=chat.id
+            chat_id=chat.id,
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
         )
     except Exception as exc:
         logger.exception("Agent error.")
