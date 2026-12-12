@@ -349,7 +349,7 @@ async def check_and_increment_usage(acc_id: int, daily_limit: int) -> tuple[bool
             return False, count
 
         new_count = count + 1
-        await db.execute("UPDATE accounts SET daily_req_count = ?, daily_req_date = ? WHERE id = ?", new_count, today_utc, acc_id)
+        await db.execute("UPDATE accounts SET daily_req_count = ?, daily_req_date = ? WHERE id = ?", (new_count, today_utc, acc_id))
         await db.commit()
         return True, new_count
 
