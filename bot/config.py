@@ -19,6 +19,7 @@ class Config:
     llm_model: str
     database_path: str
     fernet_key: str
+    daily_limit: int
 
 config = Config(
     telegram_token=_require_env("TELEGRAM_BOT_TOKEN"),
@@ -28,4 +29,5 @@ config = Config(
     llm_model=_require_env("LLM_MODEL"),
     database_path=os.getenv("DATABASE_PATH", "data/nudge.db"),
     fernet_key=_require_env("FERNET_ENCRYPTION_KEY"),
+    daily_limit=int(os.getenv("DAILY_REQUEST_LIMIT", "25"))
 )

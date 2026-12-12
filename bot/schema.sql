@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     llm_base_url TEXT,
     llm_api_key_enc TEXT,
     llm_model TEXT,
+    daily_req_count INTEGER NOT NULL DEFAULT 0,
+    daily_msg_date TEXT,
     created_at TEXT NOT NULL
 );
 
