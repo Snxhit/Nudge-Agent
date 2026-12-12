@@ -221,7 +221,7 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             return json.dumps({"status": "updated"})
         elif name == "delete_note":
             ok = await delete_note(acc_id=acc_id, note_id=int(args["note_id"]))
-            return json.dumps({"status": "deleted" if ok else "not_found", "note_id": args["todo_id"]})
+            return json.dumps({"status": "deleted" if ok else "not_found", "note_id": args["note_id"]})
         elif name == "add_todo":
             due_iso = _resolve_due_iso(args.get("due_at_utc"), args.get("due_in_hours"))
             if not due_iso:
