@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import json
+from collections import defaultdict, deque
 from openai import (AsyncOpenAI, BadRequestError)
 from zoneinfo import ZoneInfo
 from bot.config import config
@@ -33,6 +34,7 @@ Rules:
 """
 
 _default_client = AsyncOpenAI(base_url=config.llm_base, api_key=config.llm_api_key, timeout=30.0, max_retries=1)
+_chat_history: dict[int, deque[dict]] = defaultdict(lambda: deque(maxlen=8))
 
 async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str | int, base_url: str | None = None, api_key: str | None = None, model: str | None = None):
     # use default client UNLESS BYOK used
@@ -51,8 +53,10 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
     todos = await fetch_active_todos(acc_id=acc_id)
     todos_summary = "\n".join(f"- [#{t['id']}] {t['title']} (due: {t['due_at']}, status: {t['status']})" for t in todos) if todos else "None"
 
+    history = _chat_history[acc_id]
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT.format(user_tz=tz_name, now_local=now_local_dt.strftime("%Y-%m-%d %H:%M:%S %Z"), now_utc=to_iso(now_utc_dt), active_todos=todos_summary)},
+        *history,
         {"role": "user", "content": user_message},
     ]
 
@@ -63,7 +67,10 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
                 msg = reponse.choices[0].message
 
                 if not msg.tool_calls:
-                    return msg.content or "Done."
+                    reply = msg.content or "Done."
+                    history.append({"role": "user", "content": user_message})
+                    history.append({"role": "assistant", "content": reply})
+                    return reply
 
                 messages.append(msg.model_dump(exclude_none=True))
 
