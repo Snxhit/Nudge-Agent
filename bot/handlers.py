@@ -6,9 +6,17 @@ from telegram.error import NetworkError
 from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config
 
 logger = logging.getLogger(__name__)
+
+PROVIDER_PRESETS = {
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "hackclub": ("https://ai.hackclub.com/proxy/v1", "google/gemini-3.1-flash-lite"),
+}
 
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if isinstance(context.error, NetworkError):
@@ -22,14 +30,45 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return
 
-    account_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    tz_name = await get_account_timezone(acc_id)
+    byok = await get_account_llm_config(acc_id)
+    key_status = f"BYOK ({byok['model']})" if byok else "Hosted Default"
     await update.message.reply_text(
         f"Hey {user.first_name}, I'm Nudge, your new second brain, here to help keep track of your life!\n"
         "I can help make notes, add todo list items and give you reminders.\n\n"
         "Commands:\n"
         "> /todo - Lists active and overdue todos\n"
         "> /timezone <area/city> - Set your local timezone (e.g.: /timezone America/New_York)"
+        "> /setkey <provider|base_url> <api_key> <model> - Configure your own API key."
+        "> /clearkey - Wipe your API key config. (Reverts to hosted default)"
     )
+
+async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return None
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    args = context.args or []
+
+    if len(args) < 2:
+        byok = await get_account_llm_config(acc_id)
+        current = f"`{byok['model']}` via `{byok['base_url']}`" if byok else "None (Hosted Default)"
+        await chat.send_message(
+            f"Current BYOK: {current}\n\n"
+            "Usage:\n"
+            "> `/setkey gemini API_KEY model_name_optional`\n"
+            "> `/setkey https://api.com/v1/ API_KEY model_name`\n"
+            "Presets: `gemini`, `openai`, `groq`, `openrouter`, `hackclub`."
+        )
+        return
 
 async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user

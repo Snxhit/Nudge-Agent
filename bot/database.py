@@ -314,7 +314,7 @@ async def set_account_llm_config(acc_id: int, base_url: str, api_key: str, model
 
 async def get_account_llm_config(acc_id: int) -> dict | None:
     async with get_db() as db:
-        cursor = await db.execute("SELECT llm_base_url, llm_api_key_enc, llm_model FROM accouts WHERE id = ?", (acc_id,))
+        cursor = await db.execute("SELECT llm_base_url, llm_api_key_enc, llm_model FROM accounts WHERE id = ?", (acc_id,))
         row = await cursor.fetchone()
         if not row or not row["llm_api_key_enc"]:
             return None
