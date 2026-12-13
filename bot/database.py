@@ -1,5 +1,6 @@
 import os
 import aiosqlite
+import secrets
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from bot.config import config
@@ -161,19 +162,29 @@ async def insert_reminder(acc_id: int, platform: str, chat_id: str | int, messag
         await db.commit()
         return cursor.lastrowid
 
-async def fetch_due_reminders(platform: str = "telegram") -> list[dict]:
+async def fetch_due_reminders(platform: str | None = None) -> list[dict]:
     now_iso = to_iso(utc_now())
-
     async with get_db() as db:
-        cursor = await db.execute(
-            """
-            SELECT id, account_id, todo_id, message, due_at, chat_id
-            FROM reminders
-            WHERE platform = ? AND is_sent = 0 AND due_at <= ?
-            ORDER BY due_at ASC
-            """,
-            (platform, now_iso),
-        )
+        if platform:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, todo_id, message, due_at, platform, chat_id
+                FROM reminders
+                WHERE platform = ? AND is_sent = 0 AND due_at <= ?
+                ORDER BY due_at ASC
+                """,
+                (platform, now_iso),
+            )
+        else:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, todo_id, message, due_at, platform, chat_id
+                FROM reminders
+                WHERE is_sent = 0 AND due_at <= ?
+                ORDER BY due_at ASC
+                """,
+                (now_iso,),
+            )
         return [dict(r) for r in await cursor.fetchall()]
 
 async def mark_reminder_sent(reminder_id: int):
@@ -292,18 +303,29 @@ async def delete_todo(acc_id: int, todo_id: int) -> bool:
         await db.commit()
         return cursor.rowcount > 0
 
-async def fetch_newly_overdue_todos(platform: str = "telegram") -> list[dict]:
+async def fetch_newly_overdue_todos(platform: str | None = None) -> list[dict]:
     now_iso = to_iso(utc_now())
     async with get_db() as db:
-        cursor = await db.execute(
-            """
-            SELECT id, account_id, title, due_at, source_chat_id
-            FROM todos
-            WHERE source_platform = ? AND status = 'active' AND due_at <= ?
-            ORDER BY due_at ASC
-            """,
-            (platform, now_iso),
-        )
+        if platform:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, title, due_at, source_platform, source_chat_id
+                FROM todos
+                WHERE source_platform = ? AND status = 'active' AND due_at <= ?
+                ORDER BY due_at ASC
+                """,
+                (platform, now_iso),
+            )
+        else:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, title, due_at, source_platform, source_chat_id
+                FROM todos
+                WHERE status = 'active' AND due_at <= ?
+                ORDER BY due_at ASC
+                """,
+                (now_iso,),
+            )
         return [dict(r) for r in await cursor.fetchall()]
 
 async def mark_overdue_prompted(todo_id: int):
@@ -384,3 +406,64 @@ async def get_usage_count_today(acc_id: int) -> int:
         if not row or row["daily_req_date"] != today_utc:
             return 0
         return row["daily_req_count"]
+
+async def create_link_code(acc_id: int) -> str:
+    code = secrets.token_hex(3).upper()
+    expires_iso = to_iso(utc_now() + timedelta(minutes=10))
+    async with get_db() as db:
+        await db.execute("DELETE FROM link_codes WHERE expires_at <= ?", (to_iso(utc_now()),))
+        await db.execute("INSERT OR REPLACE INTO link_codes (code, account_id, expires_at) VALUES (?, ?, ?)", (code, acc_id, expires_iso))
+        await db.commit()
+    return code
+
+async def redeem_link_code(code: str, platform: str, platform_user_id: str | int, chat_id: str | int, username: str | None = None) -> tuple[bool, str]:
+    clean_code = code.strip().upper()
+    p_uid = str(platform_user_id)
+    c_id = str(chat_id)
+    now_iso = to_iso(utc_now())
+
+    async with get_db() as db:
+        cursor = await db.execute("SELECT account_id, expires FROM link_codes WHERE code = ?", (clean_code,))
+        row = await cursor.fetchone()
+        if not row:
+            return False, "!! Invalid or already used link code."
+        if row["expires_at"] <= now_iso:
+            await db.execute("DELETE FROM link_codes WHERE code = ?", (clean_code,))
+            await db.commit()
+            return False, "!! Used link code has already expired. Generate a fresh one."
+
+        target_acc_id = row["account_id"]
+
+        cur_link = await db.execute("SELECT account_id FROM platform_links WHERE platform = ? AND platform_user_id = ?", (platform, p_uid))
+        existing = await cur_link.fetchone()
+        old_acc_id = existing["account_id"] if existing else None
+
+        if old_acc_id == cur_link.fetchone():
+            await db.execute("DELETE FROM link_codes WHERE code = ?", (clean_code,))
+            await db.commit()
+            return True, f"This {platform} account is already linked to #{target_acc_id}!"
+
+        if old_acc_id is not None:
+            await db.execute("UPDATE notes SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
+            await db.execute("UPDATE todos SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
+            await db.execute("UPDATE reminders SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
+
+        await db.execute(
+            """
+            INSERT INTO platform_links (platform, platform_user_id, chat_id, username, account_id, linked_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(platform, platform_user_id) DO UPDATE SET
+                account_id = excluded.account_id,
+                chat_id = excluded.chat_id,
+                username = excluded.username,
+                linked_at = excluded.linked_at
+            """,
+            (platform, p_uid, c_id, username, target_acc_id, now_iso),
+        )
+
+        if old_acc_id is not None:
+            await db.execute("DELETE FROM accounts WHERE id = ?", (old_acc_id,))
+
+        await db.execute("DELETE FROM link_codes WHERE code = ?", (clean_code,))
+        await db.commit()
+        return True, f"Linked! Your {platform} account now shares Account #{target_acc_id}"
