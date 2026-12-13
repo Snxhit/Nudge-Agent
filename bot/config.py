@@ -12,8 +12,10 @@ def _require_env(name: str) -> str:
 
 @dataclass(frozen=True)
 class Config:
-    telegram_token: str
-    admin_uid: str
+    tg_token: str
+    tg_admin_uid: str
+    dc_token: str
+    dc_admin_uid: str
     llm_base: str
     llm_api_key: str
     llm_model: str
@@ -22,8 +24,10 @@ class Config:
     daily_limit: int
 
 config = Config(
-    telegram_token=_require_env("TELEGRAM_BOT_TOKEN"),
-    admin_uid=int(os.getenv("ADMIN_USER_ID", "0")),
+    tg_token=_require_env("TG_BOT_TOKEN"),
+    tg_admin_uid=int(os.getenv("TG_ADMIN_USER_ID", "0")),
+    dc_token=_require_env("DC_BOT_TOKEN"),
+    dc_admin_uid=int(os.getenv("DC_ADMIN_USER_ID", "0")),
     llm_base=_require_env("LLM_BASE_URL"),
     llm_api_key=_require_env("LLM_API_KEY"),
     llm_model=_require_env("LLM_MODEL"),

@@ -1,5 +1,6 @@
 .venv/
 .env
 bot/__pycache__
+bot/adapters/__pycache__
 data/
 .DS_Store

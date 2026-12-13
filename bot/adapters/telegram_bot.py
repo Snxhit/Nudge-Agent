@@ -232,7 +232,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         api_key = byok['api_key']
         model = byok['model']
 
-    if not byok and user.id != config.admin_uid:
+    if not byok and user.id != config.tg_admin_uid:
         allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
         if not allowed:
             await update.message.reply_text(f"You've reached today's request limit. ({config.daily_limit} msgs/day.)\nLimit will reset at UTC 00:00.\n\nSlash commands will still work. Try `/todos`!")

@@ -13,7 +13,7 @@ async def post_init(tg_application: Application):
     logging.info("SQLite database initialised in WAL mode.")
 
 async def run():
-    tg_app = Application.builder().token(config.telegram_token).build()
+    tg_app = Application.builder().token(config.tg_token).build()
     tg_app.add_handler(CommandHandler("start", start_command))
     tg_app.add_handler(CommandHandler("link", link_command))
     tg_app.add_handler(CommandHandler("setkey", setkey_command))
