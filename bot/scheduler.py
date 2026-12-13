@@ -17,7 +17,7 @@ def register_platform_senders(platform: str, reminder_sender: ReminderSender, ov
     _overdue_senders[platform] = overdue_sender
     logger.info("Registered scheduler senders for platform: %s", platform)
 
-async def process_tick(context: ContextTypes.DEFAULT_TYPE):
+async def process_tick():
     due_items = await fetch_due_reminders()
     for item in due_items:
         sender = _reminder_senders.get(item["platform"])
