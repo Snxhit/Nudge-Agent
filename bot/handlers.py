@@ -1,5 +1,6 @@
 import logging
 import asyncio
+from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from openai import (AsyncOpenAI, BadRequestError)
 from telegram import Update
@@ -8,7 +9,8 @@ from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
 from bot.config import config
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage, create_link_code, redeem_link_code
+from bot.scheduler import register_platform_senders
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,32 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         logger.warning("Network error on Telegram: %s", context.error)
         return
     logger.error("Unhandled exception: ", exc_info=context.error)
+
+async def link_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return None
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+
+    if not context.args:
+        code = await create_link_code(acc_id)
+        await update.message.reply_text(
+            "Account Link Code:\n\n"
+            f"`/link {code}`\n\n"
+            "Send this command on Discord or Slack within 10mins to link accounts!"
+        )
+        return
+
+    _, msg = await redeem_link_code(
+        code=context.args[0],
+        platform="telegram",
+        platform_user_id=user.id,
+        chat_id=chat.id,
+        username=user.username,
+    )
+    await update.message.reply_text(msg)
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
@@ -250,3 +278,31 @@ async def handle_todo_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             await query.edit_message_text(f"Deleted todo [#{todo_id}] and its linked reminders.")
         else:
             await query.edit_message_text(f"Couldn't delete todo [#{todo_id}].")
+
+async def setup_telegram_scheduler(bot):
+    async def _send_reminder(chat_id: str, message: str):
+        await bot.send_message(chat_id=int(chat_id), text="!! Reminder:\n{message}")
+
+    async def _send_overdue(chat_id: str, todo: dict):
+        todo_id = todo["id"]
+        keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("Custom Extend", callback_data=f"todo_ext_custom:{todo_id}"),
+                    InlineKeyboardButton("Edit Agenda & Extend", callback_data=f"todo_edit:{todo_id}"),
+                    InlineKeyboardButton("Delete", callback_data=f"todo_delete:{todo_id}"),
+                ],
+            ]
+        )
+        await bot.send_message(
+            chat=int(chat_id),
+            text=(
+                f"!! Overdue Todo [#{todo_id}]\n"
+                f"- {todo['title']}\n"
+                f"Deadline was {todo['due_at']}.\n\n"
+                "What do you want to do?"
+            ),
+            reply_markup=keyboard,
+        )
+
+    register_platform_senders("telegram", _send_reminder, _send_overdue)

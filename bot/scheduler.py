@@ -1,7 +1,6 @@
 import logging
 from typing import Awaitable, Callable
 import asyncio
-from telegram import InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 from bot.database import fetch_due_reminders, mark_reminder_sent, fetch_newly_overdue_todos, mark_overdue_prompted
 
