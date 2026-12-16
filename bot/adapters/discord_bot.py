@@ -1,0 +1,105 @@
+import logging
+from typing import Optional
+import discord
+from discord import app_commands
+from bot.database import get_or_create_account
+
+logger = logging.getLogger(__name__)
+
+PROVIDER_PRESETS = {
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "hackclub": ("https://ai.hackclub.com/proxy/v1", "google/gemini-3.1-flash-lite"),
+}
+
+async def _send_chunked(channel: discord.abc.Messageable, text: str):
+    for i in range(0, len(text), 1900):
+        await channel.send(text[i : i + 1900])
+
+class DMOnlyCommandTree(app_commands.CommandTree):
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild is not None or not isinstance(interaction.channel, discord.DMChannel):
+            await interaction.response.send_message("Nudge Agent only works in Direct Messages. Please DM me directly!", ephemeral=True)
+            return False
+        return True
+
+class NudgeDiscordClient(discord.Client):
+    def __init__(self):
+        intents = discord.Intents.default()
+        intents.message_content = True
+        super().__init__(intents=intents)
+        self.tree = DMOnlyCommandTree(self)
+
+    async def setup_hook(self):
+        self._register_slash_commands()
+        await self.tree.sync()
+
+    async def on_ready(self):
+        logger.info("Discord adapter connected.")
+
+    async def _get_account(self, user: discord.abc.User) -> int:
+        return await get_or_create_account(platform="discord", platform_uid=user.id, chat_id=user.id, username=str(user))
+
+    def _register_slash_commands(self):
+        @self.tree.command(name="link", description="Generates or redeems a cross platform account linking code.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        @app_commands.describe(code="Optional link code from Telegram or Slack.")
+        async def link_cmd(interaction: discord.Interaction, code: Optional[str] = None):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+        @self.tree.command(name="todo", description="List your active todos.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        async def todo_cmd(interaction: discord.Interaction):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+        @self.tree.command(name="timezone", description="View or update your timezone.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        @app_commands.describe(tz="IANA timezone name (E.g.: America/New_York)")
+        async def timezone_cmd(interaction: discord.Interaction, tz: Optional[str] = None):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+        @self.tree.command(name="usage", description="Check your daily message limit usage or BYOK status.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        async def usage_cmd(interaction: discord.Interaction):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+        @self.tree.command(name="clearkey", description="Remove your saved BYOK configuration.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        async def clearkey_cmd(interaction: discord.Interaction):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+        @self.tree.command(name="setkey", description="Configure your own LLM API key (BYOK).")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        @app_commands.describe(
+            provider="Preset provider (Gemini, OpenAI, Groq, HackClub) or custom URL.",
+            api_key="An API key from your provider.",
+            model="Optional custom model override."
+        )
+        async def setkey_cmd(interaction: discord.Interaction, provider: str, api_key: str, model: Optional[str] = None):
+            acc_id = await self._get_account(interaction.user)
+            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or not message.content:
+            return
+        if not isinstance(message.channel, discord.DMChannel):
+            return
+
+        acc_id = await self._get_account(message.author)
+        await message.channel.send(f"DM received for account #{acc_id}: `{message.content.strip()}")
+
+def create_discord_client() -> NudgeDiscordClient:
+    return NudgeDiscordClient()

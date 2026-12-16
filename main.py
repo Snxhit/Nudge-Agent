@@ -3,6 +3,7 @@ import asyncio
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler
 from bot.config import config
 from bot.adapters.telegram_bot import start_command, handle_message, error_handler, handle_todo_callback, timezone_command, todo_command, setkey_command, clearkey_command, usage_command, setup_telegram_scheduler, link_command
+from bot.adapters.discord_bot import create_discord_client
 from bot.database import init_db
 from bot.scheduler import scheduler_loop
 
@@ -33,12 +34,21 @@ async def run():
     await tg_app.updater.start_polling(drop_pending_updates=True)
     logging.info("Telegram part + unified scheduler started!")
 
-    scheduler_task = asyncio.create_task(scheduler_loop(interval_seconds=15))
+    scheduler_tasks = [asyncio.create_task(scheduler_loop(interval_seconds=15))]
+
+    discord_client = None
+    if config.dc_token:
+        discord_client = create_discord_client()
+        scheduler_tasks.append(asyncio.create_task(discord_client.start(config.dc_token)))
+        logging.info("Discord adapter starting...")
 
     try:
         await asyncio.Event().wait()
     finally:
-        scheduler_task.cancel()
+        for t in scheduler_tasks:
+            t.cancel()
+        if discord_client and not discord_client.is_closed():
+            await discord_client.close()
         await tg_app.updater.stop()
         await tg_app.stop()
         await tg_app.shutdown()
