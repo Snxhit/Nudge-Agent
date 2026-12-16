@@ -1,8 +1,23 @@
 import logging
 from typing import Optional
+from openai import AsyncOpenAI
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import discord
+from bot.config import config
 from discord import app_commands
-from bot.database import get_or_create_account
+from bot.database import (
+    clear_account_llm_config,
+    create_link_code,
+    fetch_active_todos,
+    get_account_llm_config,
+    get_account_timezone,
+    get_or_create_account,
+    get_usage_count_today,
+    parse_iso,
+    redeem_link_code,
+    set_account_llm_config,
+    update_account_timezone,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +64,36 @@ class NudgeDiscordClient(discord.Client):
         @app_commands.describe(code="Optional link code from Telegram or Slack.")
         async def link_cmd(interaction: discord.Interaction, code: Optional[str] = None):
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+            if not code:
+                generated = await create_link_code(acc_id)
+                await interaction.response.send_message(f"Account link code (Account #{acc_id}):\n`/link {generated}`\nUse this on Telegram or Slack within 10 minutes to merge accounts.")
+            else:
+                _, reply = await redeem_link_code(code=code, platform="discord", platform_user_id=interaction.user.id, chat_id=interaction.user.id, username=str(interaction.user))
+                await interaction.response.send_message(reply)
 
         @self.tree.command(name="todo", description="List your active todos.")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
         @app_commands.allowed_installs(guilds=False, users=True)
         async def todo_cmd(interaction: discord.Interaction):
+            await interaction.response.defer()
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+            tz_name = await get_account_timezone(acc_id)
+            tz_obj = ZoneInfo(tz_name)
+            todos = await fetch_active_todos(acc_id)
+
+            if not todos:
+                await interaction.followup.send("No active todos. You're all caught up!")
+                return
+
+            lines = [f"!! **Active Todos:**"]
+            for t in todos:
+                local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
+                prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
+                lines.append(f"{prefix} `[#{t['id']}]` {t['title']} - due **{local_due}**")
+
+            full_text = "\n".join(lines)
+            for i in range(0, len(full_text), 1900):
+                await interaction.followup.send(full_text[i : i + 1900])
 
         @self.tree.command(name="timezone", description="View or update your timezone.")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
@@ -64,21 +101,43 @@ class NudgeDiscordClient(discord.Client):
         @app_commands.describe(tz="IANA timezone name (E.g.: America/New_York)")
         async def timezone_cmd(interaction: discord.Interaction, tz: Optional[str] = None):
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+            if not tz:
+                tz_name = await get_account_timezone(acc_id)
+                await interaction.response.send_message(f"Current timezone: `{tz_name}`.\n Usage: `/timezone Asia/Kolkata`")
+                return
+            try:
+                ZoneInfo(tz)
+            except ZoneInfoNotFoundError:
+                await interaction.response.send_message(f"!! Unknown timezone `{tz}`.")
+                return
+            await update_account_timezone(acc_id, tz)
+            await interaction.response.send_message(f"Timezone updated to `{tz}`!")
 
         @self.tree.command(name="usage", description="Check your daily message limit usage or BYOK status.")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
         @app_commands.allowed_installs(guilds=False, users=True)
         async def usage_cmd(interaction: discord.Interaction):
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+            byok = await get_account_llm_config(acc_id)
+            if byok:
+                msg = f"Mode: BYOK (`{byok['model']}` - Unlimited.)"
+            else:
+                used = await get_usage_count_today(acc_id)
+                msg = f"Usage today: {used} / {config.daily_limit} msgs."
+
+            if interaction.user.id == config.dc_admin_uid:
+                msg = "Mode: Admin\nDaily limit: Unlimited."
+
+            await interaction.response.send_message(msg)
 
         @self.tree.command(name="clearkey", description="Remove your saved BYOK configuration.")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
         @app_commands.allowed_installs(guilds=False, users=True)
         async def clearkey_cmd(interaction: discord.Interaction):
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+            await clear_account_llm_config(acc_id)
+            await interaction.response.send_message("Removed BYOK credentials.")
 
         @self.tree.command(name="setkey", description="Configure your own LLM API key (BYOK).")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
@@ -89,8 +148,33 @@ class NudgeDiscordClient(discord.Client):
             model="Optional custom model override."
         )
         async def setkey_cmd(interaction: discord.Interaction, provider: str, api_key: str, model: Optional[str] = None):
+            await interaction.response.defer(ephemeral=True)
             acc_id = await self._get_account(interaction.user)
-            await interaction.response.send_message(f"Account #{acc_id} ready. Command wired.")
+
+            if provider.lower() in PROVIDER_PRESETS:
+                base_url, default_model = PROVIDER_PRESETS[provider.lower()]
+                chosen_model = model or default_model
+            elif provider.startswith("https://") and model:
+                base_url, chosen_model = provider, model
+            else:
+                await interaction.followup.send("Custom URLs must use `https://` and include `model`.")
+                return
+
+            test_client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=10.0)
+            try:
+                await test_client.chat.completions.create(
+                    model=chosen_model,
+                    messages=[{"role": "user", "content": "ping pong"}],
+                    max_tokens=1,
+                )
+            except Exception as exc:
+                await interaction.followup.send(f"!! Key verification failed: `{exc}`")
+                return
+            finally:
+                await test_client.close()
+
+            await set_account_llm_config(acc_id, base_url, api_key, chosen_model)
+            await interaction.followup.send("Encrypted key and saved credentials.")
 
     async def on_message(self, message: discord.Message):
         if message.author.bot or not message.content:
