@@ -4,14 +4,37 @@ from openai import AsyncOpenAI
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.app.async_app import AsyncApp
 from bot.config import config
-from bot.database import get_or_create_account
-
+from bot.database import (
+    clear_account_llm_config,
+    create_link_code,
+    fetch_active_todos,
+    get_or_create_account,
+    get_account_llm_config,
+    get_account_timezone,
+    get_usage_count_today,
+    parse_iso,
+    redeem_link_code,
+    set_account_llm_config,
+    update_account_timezone,
+    fetch_recent_notes
+)
 
 logger = logging.getLogger(__name__)
 
+PROVIDER_PRESETS = {
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "hackclub": ("https://ai.hackclub.com/proxy/v1", "google/gemini-3.1-flash-lite"),
+}
 
 def _is_dm_command(command: dict) -> bool:
     return command.get("channel_id", "").startswith("D") or command.get("channel_name") == "directmessage"
+
+async def _respond_chunked(respond, text: str):
+    for i in range(0, len(text), 3800):
+        await respond(text[i : i + 3800])
 
 def create_slack_handler() -> AsyncSocketModeHandler:
     slack_app = AsyncApp(token=config.sk_bot_token)
@@ -25,8 +48,17 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
-        acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+
+        slack_user_id = command["user_id"]
+        acc_id = await _get_account(slack_uid=slack_user_id)
+        code = (command.get("text") or "").strip()
+
+        if not code:
+            generated = await create_link_code(acc_id=acc_id)
+            await respond(f"Account Link Code generated.\n`link {generated}`\nUse this on Telegram or Discord within 10 minutes to link your accounts.")
+        else:
+            _, reply = await redeem_link_code(code=code, platform="slack", platform_user_id=slack_user_id, chat_id=slack_user_id)
+            await respond(reply)
 
     @slack_app.command("/todos")
     async def todo_cmd(ack, command, respond):
@@ -34,17 +66,22 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
-        acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
 
-    @slack_app.command("/todos")
-    async def todo_cmd(ack, command, respond):
-        await ack()
-        if not _is_dm_command(command):
-            await respond("Nudge Agent only works in Direct Messages!")
-            return
         acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+        tz_name = await get_account_timezone(acc_id)
+        tz_obj = ZoneInfo(tz_name)
+        todos = await fetch_active_todos(acc_id)
+
+        if not todos:
+            await respond("No active todos!")
+            return
+
+        lines = ["Active Todos:"]
+        for t in todos:
+            local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
+            prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
+            lines.append(f"{prefix} `[#{t['id']}]` {t['title']} - due {local_due}")
+        await _respond_chunked(respond, "\n".join(lines))
 
     @slack_app.command("/notes")
     async def note_cmd(ack, command, respond):
@@ -52,8 +89,19 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
-        acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+
+        acc_id = await _get_account(command["user_id"])       
+        notes = fetch_recent_notes(acc_id)
+
+        if not notes:
+            await respond("You have no notes!")
+            return
+
+        lines = ["Saved notes:"]
+        for n in notes:
+            lines.append(f"#{n['id']} - {n['title']}\n> Category: {n['category']}\n> Content: {n['content']}")
+
+        await _respond_chunked(respond, "\n".join(lines))
 
     @slack_app.command("/timezone")
     async def todo_cmd(ack, command, respond):
@@ -61,8 +109,23 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
+
         acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+        tz_arg = (command.get("text") or "").strip()
+
+        if not tz_arg:
+            tz_name = await get_account_timezone(acc_id)
+            await respond(f"Current timezone: `{tz_name}`.\nUsage `/timezone Asia/Kolkata`")
+            return
+
+        try:
+            ZoneInfo(tz_arg)
+        except ZoneInfoNotFoundError:
+            await respond(f"Unknown timezone: {tz_arg}.")
+            return
+
+        await update_account_timezone(acc_id, tz_arg)
+        await respond(f"Timezone updated `{tz_arg}`.")
 
     @slack_app.command("/usage")
     async def todo_cmd(ack, command, respond):
@@ -70,8 +133,16 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
+
         acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+        byok = await get_account_llm_config(acc_id)
+        if byok:
+            await respond("Mode: BYOK\nUnlimited usage.")
+        else:
+            used = await get_usage_count_today(acc_id)
+            await respond(f"Usage today: {used} / {config.daily_limit} msgs.")
+            if config.sk_admin_uid == command["user_id"]:
+                await respond("Mode: Admin\nUnlimited usage.")
 
     @slack_app.command("/clearkey")
     async def todo_cmd(ack, command, respond):
@@ -79,8 +150,10 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
+
         acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+        await clear_account_llm_config(acc_id)
+        await respond("Removed BYOK credentials.")
 
     @slack_app.command("/setkey")
     async def todo_cmd(ack, command, respond):
@@ -88,8 +161,36 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
             return
+
         acc_id = await _get_account(command["user_id"])
-        await respond(f"Account #{acc_id} ready. Command wired.")
+        args = (command.get("text") or "").split()
+
+        if len(args) < 2:
+            await respond("Usage: `/setkey <gemini|openai|groq|hackclub|link> <api_key> <model>`")
+            return
+
+        prov, api_key = args[0], args[1]
+        if prov.lower() in PROVIDER_PRESETS:
+            base_url, default_model = PROVIDER_PRESETS[prov.lower()]
+            model = args[2] if len(args) >= 3 else default_model
+        elif prov.startswith("https://") and len(args) >= 3:
+            base_url, model = prov, args[2]
+        else:
+            await respond("Custom URLs must be use https and include model field.")
+            return
+
+        await respond("Verifying API credentials...")
+        test_client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=10.0)
+        try:
+            await test_client.chat.completions.create(model=model, messages=[{"role": "user", "content": "ping pong"}], max_tokens=1)
+        except Exception as exc:
+            await respond(f"!! Key verification failed: `{exc}`.")
+            return
+        finally:
+            await test_client.close()
+
+        await set_account_llm_config(acc_id, base_url, api_key, model)
+        await respond(f"Encypted key and saved model.")
 
     @slack_app.event("message")
     async def handle_dm(event: dict, say):
