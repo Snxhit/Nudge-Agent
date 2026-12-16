@@ -328,6 +328,27 @@ async def fetch_newly_overdue_todos(platform: str | None = None) -> list[dict]:
             )
         return [dict(r) for r in await cursor.fetchall()]
 
+async def fetch_overdue_prompted_todos(platform: str | None = None) -> list[dict]:
+    async with get_db() as db:
+        if platform:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, title, due_at, source_platform, source_chat_id
+                FROM todos
+                WHERE source_platform = ? AND status = 'overdue_prompted'
+                """,
+                (platform,),
+            )
+        else:
+            cursor = await db.execute(
+                """
+                SELECT id, account_id, title, due_at, source_platform, source_chat_id
+                FROM todos
+                WHERE status = 'overdue_prompted'
+                """
+            )
+        return [dict(r) for r in await cursor.fetchall()]
+
 async def mark_overdue_prompted(todo_id: int):
     async with get_db() as db:
         await db.execute("UPDATE todos SET status = 'overdue_prompted' WHERE id = ?", (todo_id,))
@@ -447,6 +468,7 @@ async def redeem_link_code(code: str, platform: str, platform_user_id: str | int
             await db.execute("UPDATE notes SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
             await db.execute("UPDATE todos SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
             await db.execute("UPDATE reminders SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
+            await db.execute("UPDATE platform_links SET account_id = ? WHERE account_id = ?", (target_acc_id, old_acc_id))
 
         await db.execute(
             """

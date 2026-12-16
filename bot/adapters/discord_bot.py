@@ -10,6 +10,7 @@ from bot.database import (
     clear_account_llm_config,
     create_link_code,
     fetch_active_todos,
+    fetch_overdue_prompted_todos,
     get_account_llm_config,
     fetch_recent_notes,
     get_account_timezone,
@@ -43,6 +44,9 @@ class OverdueTodoView(discord.ui.View):
         super().__init__(timeout=None)
         self.todo_id = todo_id
         self.acc_id = acc_id
+        self.custom_extend.custom_id = f"todo_ext_custom:{acc_id}:{todo_id}"
+        self.edit_and_extend.custom_id = f"todo_edit:{acc_id}:{todo_id}"
+        self.delete_tt.custom_id = f"todo_del:{acc_id}:{todo_id}"
 
     @discord.ui.button(label="Custom Extend", style=discord.ButtonStyle.primary)
     async def custom_extend(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -73,6 +77,8 @@ class NudgeDiscordClient(discord.Client):
         self.tree = DMOnlyCommandTree(self)
 
     async def setup_hook(self):
+        for todo in await fetch_overdue_prompted_todos("discord"):
+            self.add_view(OverdueTodoView(todo_id=todo["id"], acc_id=todo["account_id"]))
         self._register_slash_commands()
         await self.tree.sync()
 
