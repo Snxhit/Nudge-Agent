@@ -95,7 +95,7 @@ class NudgeDiscordClient(discord.Client):
                 _, reply = await redeem_link_code(code=code, platform="discord", platform_user_id=interaction.user.id, chat_id=interaction.user.id, username=str(interaction.user))
                 await interaction.response.send_message(reply)
 
-        @self.tree.command(name="todo", description="List your active todos.")
+        @self.tree.command(name="todos", description="List your active todos.")
         @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
         @app_commands.allowed_installs(guilds=False, users=True)
         async def todo_cmd(interaction: discord.Interaction):
