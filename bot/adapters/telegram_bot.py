@@ -284,7 +284,7 @@ async def handle_todo_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def setup_telegram_scheduler(bot):
     async def _send_reminder(chat_id: str, message: str):
-        await bot.send_message(chat_id=int(chat_id), text="!! Reminder:\n{message}")
+        await bot.send_message(chat_id=int(chat_id), text=f"!! Reminder:\n{message}")
 
     async def _send_overdue(chat_id: str, todo: dict):
         todo_id = todo["id"]
@@ -298,7 +298,7 @@ async def setup_telegram_scheduler(bot):
             ]
         )
         await bot.send_message(
-            chat=int(chat_id),
+            chat_id=int(chat_id),
             text=(
                 f"!! Overdue Todo [#{todo_id}]\n"
                 f"- {todo['title']}\n"
