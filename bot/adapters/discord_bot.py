@@ -236,7 +236,7 @@ def create_discord_client() -> NudgeDiscordClient:
 
     async def _send_overdue(chat_id: str, todo: dict):
         user = await client.fetch_user(int(chat_id))
-        view = OverdueTodoView(todo_id=todo["id"], acc_id=todo["acc_id"])
+        view = OverdueTodoView(todo_id=todo["id"], acc_id=todo["account_id"])
         await user.send(content=f"!! Overdue Todo [**#{todo['id']}**]:\n{todo['title']}\nDeadline was {todo['due_at']}. What do you want to do?", view=view)
 
     register_platform_senders("discord", _send_reminder, _send_overdue)
