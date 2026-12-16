@@ -111,6 +111,9 @@ async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await chat.send_message("When passing custom URL, please also pass a model.\n`/setkey url api_key model`")
             return
         base_url = provider_or_url
+        if not base_url.lower().startswith("https://"):
+            await chat.send_message("Custom URLs must start with https://!")
+            return
         model = args[2].strip()
 
     status_msg = await chat.send_message("Verifiyng API credentials...")
