@@ -4,6 +4,9 @@ from openai import AsyncOpenAI
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_bolt.app.async_app import AsyncApp
 from bot.config import config
+from bot.llm import run_agent
+from bot.scheduler import register_platform_senders
+import json
 from bot.database import (
     clear_account_llm_config,
     create_link_code,
@@ -16,7 +19,9 @@ from bot.database import (
     redeem_link_code,
     set_account_llm_config,
     update_account_timezone,
-    fetch_recent_notes
+    fetch_recent_notes,
+    check_and_increment_usage,
+    delete_todo
 )
 
 logger = logging.getLogger(__name__)
@@ -205,6 +210,94 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             return
 
         acc_id = await _get_account(slack_uid=slack_user_id)
-        await say(f"DM received for acc: #{acc_id}")
 
+        byok = await get_account_llm_config(acc_id)
+        if not byok:
+            allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
+            if not allowed:
+                await say(f"Daily limit reached ({config.daily_limit} msgs). Add your own key with `/setkey`.")
+                return
+
+        try:
+            reply = await run_agent(user_message=content, acc_id=acc_id, platform="slack", chat_id=slack_user_id, base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
+        except Exception as exc:
+            logger.exception("Slack agent error.")
+            reply = f"Error: `{exc}`"
+
+        await _respond_chunked(say, reply)
+
+    @slack_app.action("slack_todo_ext_custom")
+    async def handle_slack_ext_custom(ack, body, respond):
+        await ack()
+        payload = json.loads(body["actions"][0]["value"])
+        todo_id = payload["todo_id"]
+        await respond(replace_original=True, text=f"Custom Extend Todo [#{todo_id}]\nReply with how long to extend it (e.g.: 2h, tommorrow 5pm, etc.)")
+
+    @slack_app.action("slack_todo_edit")
+    async def handle_slack_edit(ack, body, respond):
+        await ack()
+        payload = json.loads(body["actions"][0]["value"])
+        todo_id = payload["todo_id"]
+        await respond(replace_original=True, text=f"Edit Agenda & Extend Todo [#{todo_id}]\nReply with updated information and deadline.")
+
+    @slack_app.action("slack_todo_del")
+    async def handle_slack_del(ack, body, respond):
+        await ack()
+        payload = json.loads(body["actions"][0]["value"])
+        todo_id, acc_id = payload["todo_id"], payload["account_id"]
+        deleted = await delete_todo(acc_id=acc_id, todo_id=todo_id)
+        msg = f"Deleted Todo [#{todo_id}]." if deleted else f"Todo #{todo_id} was not found!"
+        await respond(replace_original=True, text=msg)
+
+    async def _send_reminder(slack_user_id: str, message: str):
+        dm = await slack_app.client.conversations_open(users=slack_user_id)
+        channel_id = dm["channel"]["id"]
+        await slack_app.client.chat_postMessage(channel=channel_id, text=f"!! Reminder:\n{message}")
+
+    async def _send_overdue(slack_user_id: str, todo: dict):
+        dm = await slack_app.client.conversations_open(users=slack_user_id)
+        channel_id = dm["channel"]["id"]
+        todo_id = todo["id"]
+        btn_val = json.dumps({"todo_id": todo_id, "account_id": todo["account_id"]})
+        text_fallback = f"!! Overdue Todo [#{todo_id}]: '{todo['title']}'\nDeadline was {todo['due_at']}."
+        await slack_app.client.chat_postMessage(
+            channel=channel_id,
+            text=text_fallback,
+            blocks=[
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": f"{text_fallback}\nPick an action."
+                    },
+                },
+                {
+                    "type": "actions",
+                    "elements": [
+                        {
+                            "type": "button",
+                            "text": {"type": "plain_text", "text": "Custom Extend"},
+                            "style": "primary",
+                            "action_id": "slack_todo_ext_custom",
+                            "value": btn_val,
+                        },
+                        {
+                            "type": "button",
+                            "text": {"type": "plain_text", "text": "Edit Agenda & Extend"},
+                            "action_id": "slack_todo_edit",
+                            "value": btn_val,
+                        },
+                        {
+                            "type": "button",
+                            "text": {"type": "plain_text", "text": "Delete"},
+                            "style": "danger",
+                            "action_id": "slack_todo_del",
+                            "value": btn_val,
+                        },
+                    ],
+                },
+            ],
+        )
+
+    register_platform_senders("slack", _send_reminder, _send_overdue)
     return AsyncSocketModeHandler(slack_app, config.sk_app_token)
