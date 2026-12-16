@@ -201,7 +201,7 @@ async def usage_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Mode: BYOK\nDaily limit: Unlimited.")
         return
 
-    if user.id == config.admin_uid:
+    if user.id == config.tg_admin_uid:
         await update.message.reply_text("Mode: Admin\nDaily limit: Unlimited.")
         return
 
