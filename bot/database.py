@@ -423,7 +423,7 @@ async def redeem_link_code(code: str, platform: str, platform_user_id: str | int
     now_iso = to_iso(utc_now())
 
     async with get_db() as db:
-        cursor = await db.execute("SELECT account_id, expires FROM link_codes WHERE code = ?", (clean_code,))
+        cursor = await db.execute("SELECT account_id, expires_at FROM link_codes WHERE code = ?", (clean_code,))
         row = await cursor.fetchone()
         if not row:
             return False, "!! Invalid or already used link code."
@@ -438,7 +438,7 @@ async def redeem_link_code(code: str, platform: str, platform_user_id: str | int
         existing = await cur_link.fetchone()
         old_acc_id = existing["account_id"] if existing else None
 
-        if old_acc_id == cur_link.fetchone():
+        if old_acc_id == await cur_link.fetchone():
             await db.execute("DELETE FROM link_codes WHERE code = ?", (clean_code,))
             await db.commit()
             return True, f"This {platform} account is already linked to #{target_acc_id}!"
