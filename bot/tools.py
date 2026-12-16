@@ -240,10 +240,14 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             todos = await fetch_active_todos(acc_id=acc_id)
             return json.dumps({"count": len(todos), "todos": todos})
         elif name == "update_todo":
-            new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extended_hours"))
-            updated = await update_todos(acc_id=acc_id, todo_id=int(args["todo_id"]), new_title=args.get("new_title"), new_due_at_iso=new_due)
+            todo_id = int(str(args["todo_id"]).lstrip("#"))
+            new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extend_hours"))
+            if not args.get("new_title") and not new_due:
+                return json.dumps({"error": "Provide at least new_title, new_due_at_utc or extend_hours."})
+
+            updated = await update_todos(acc_id=acc_id, todo_id=todo_id, new_title=args.get("new_title"), new_due_at_iso=new_due)
             if not updated:
-                return json.dumps({"error": f"Todo #{args['todo_id']} not found."})
+                return json.dumps({"error": f"Todo #{todo_id} not found."})
             return json.dumps({"status": "updated", **updated})
         elif name == "complete_todo":
             ok = await complete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
