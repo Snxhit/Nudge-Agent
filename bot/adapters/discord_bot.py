@@ -3,6 +3,7 @@ from typing import Optional
 from openai import AsyncOpenAI
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import discord
+from bot.llm import run_agent
 from bot.config import config
 from discord import app_commands
 from bot.database import (
@@ -17,7 +18,10 @@ from bot.database import (
     redeem_link_code,
     set_account_llm_config,
     update_account_timezone,
+    delete_todo,
+    check_and_increment_usage,
 )
+from bot.scheduler import register_platform_senders
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,26 @@ PROVIDER_PRESETS = {
 async def _send_chunked(channel: discord.abc.Messageable, text: str):
     for i in range(0, len(text), 1900):
         await channel.send(text[i : i + 1900])
+
+class OverdueTodoView(discord.ui.View):
+    def __init__(self, todo_id: int, acc_id: int):
+        super().__init__(timeout=None)
+        self.todo_id = todo_id
+        self.acc_id = acc_id
+
+    @discord.ui.button(label="Custom Extend", style=discord.ButtonStyle.primary)
+    async def custom_extend(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content=f"Custom Extend Todo [**#{self.todo_id}**]\nReply with how long to edit to extend by (e.g.: `2h`, `5pm tomorrow`, etc).", view=None)
+
+    @discord.ui.button(label="Edit Agenda & Extend", style=discord.ButtonStyle.secondary)
+    async def edit_and_extend(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content=f"Edit Agenda & Extend Todo [**#{self.todo_id}**]\nReply with updated information and deadline.", view=None)
+
+    @discord.ui.button(label="Delete", style=discord.ButtonStyle.danger)
+    async def delete_tt(self, interaction: discord.Interaction, button: discord.ui.Button):
+        deleted = await delete_todo(self.acc_id, self.todo_id)
+        msg = f"Deleted todo #{self.todo_id}." if deleted else f"Todo #{self.todo_id} was already deleted."
+        await interaction.response.edit_message(content=msg, view=None)
 
 class DMOnlyCommandTree(app_commands.CommandTree):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -182,8 +206,38 @@ class NudgeDiscordClient(discord.Client):
         if not isinstance(message.channel, discord.DMChannel):
             return
 
+        content = message.content.strip()
+        if not content:
+            return
+
         acc_id = await self._get_account(message.author)
-        await message.channel.send(f"DM received for account #{acc_id}: `{message.content.strip()}")
+        byok = await get_account_llm_config(acc_id)
+        if not byok:
+            allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
+            if not allowed:
+                await message.channel.send(f"!! Daily limit reached! ({config.daily_limit} msgs). Add your own key with /setkey.")
+                return
+
+        async with message.channel.typing():
+            try:
+                reply = await run_agent(user_message=content, acc_id=acc_id, platform="discord", chat_id=message.author.id, base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
+            except Exception as exc:
+                logger.exception("Discord agent error!")
+                reply = f"!! Error: {exc}"
+
+        await _send_chunked(message.channel, reply)
 
 def create_discord_client() -> NudgeDiscordClient:
-    return NudgeDiscordClient()
+    client = NudgeDiscordClient()
+
+    async def _send_reminder(chat_id: str, message: str):
+        user = await client.fetch_user(int(chat_id))
+        await user.send(f"!! Reminder:\n{message}")
+
+    async def _send_overdue(chat_id: str, todo: dict):
+        user = await client.fetch_user(int(chat_id))
+        view = OverdueTodoView(todo_id=todo["id"], acc_id=todo["acc_id"])
+        await user.send(content=f"!! Overdue Todo [**#{todo['id']}**]:\n{todo['title']}\nDeadline was {todo['due_at']}. What do you want to do?", view=view)
+
+    register_platform_senders("discord", _send_reminder, _send_overdue)
+    return client
