@@ -1,5 +1,7 @@
 python-telegram-bot<23.0
 discord.py
+slack-bolt
+aiohttp
 openai<4.0
 aiosqlite
 python-dotenv

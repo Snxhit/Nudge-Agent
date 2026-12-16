@@ -4,6 +4,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters, C
 from bot.config import config
 from bot.adapters.telegram_bot import start_command, handle_message, error_handler, handle_todo_callback, timezone_command, todo_command, setkey_command, clearkey_command, usage_command, setup_telegram_scheduler, link_command, notes_command
 from bot.adapters.discord_bot import create_discord_client
+from bot.adapters.slack_bot import create_slack_handler
 from bot.database import init_db
 from bot.scheduler import scheduler_loop
 
@@ -43,6 +44,12 @@ async def run():
         scheduler_tasks.append(asyncio.create_task(discord_client.start(config.dc_token)))
         logging.info("Discord adapter starting...")
 
+    slack_handler = None
+    if config.sk_app_token and config.sk_bot_token:
+        slack_handler = create_slack_handler()
+        scheduler_tasks.append(asyncio.create_task(slack_handler.start_async()))
+        logging.info("Slack Socket Mode adapter starting...")
+
     try:
         await asyncio.Event().wait()
     finally:
@@ -50,6 +57,8 @@ async def run():
             t.cancel()
         if discord_client and not discord_client.is_closed():
             await discord_client.close()
+        if slack_handler:
+            await slack_handler.close_async()
         await tg_app.updater.stop()
         await tg_app.stop()
         await tg_app.shutdown()

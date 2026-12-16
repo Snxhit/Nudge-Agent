@@ -16,6 +16,9 @@ class Config:
     tg_admin_uid: str
     dc_token: str
     dc_admin_uid: str
+    sk_app_token: str
+    sk_bot_token: str
+    sk_admin_uid: str
     llm_base: str
     llm_api_key: str
     llm_model: str
@@ -28,6 +31,9 @@ config = Config(
     tg_admin_uid=int(os.getenv("TG_ADMIN_USER_ID", "0")),
     dc_token=_require_env("DC_BOT_TOKEN"),
     dc_admin_uid=int(os.getenv("DC_ADMIN_USER_ID", "0")),
+    sk_app_token=os.getenv("SK_APP_TOKEN", ""),
+    sk_bot_token=os.getenv("SK_BOT_TOKEN", ""),
+    sk_admin_uid=_require_env("SK_ADMIN_USER_ID"),
     llm_base=_require_env("LLM_BASE_URL"),
     llm_api_key=_require_env("LLM_API_KEY"),
     llm_model=_require_env("LLM_MODEL"),
