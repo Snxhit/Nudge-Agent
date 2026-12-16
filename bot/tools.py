@@ -149,6 +149,14 @@ TOOL_SCHEMA = [
                 "properties": {
                     "todo_id": {"type": "number", "description": "Numeric ID of the todo to be edited."},
                     "new_title": {"type": "string", "description": "The updated task description. (Optional)"},
+                    "new_due_at_utc": {
+                        "type": "string",
+                        "description": "Exact new deadline in UTC (YYYY-MM-DDTHH:MM:SSZ).",
+                    },
+                    "extend_hours": {
+                        "type": "number",
+                        "description": "Amount of time from now to extend the deadline by."
+                    }
                 },
                 "required": ["todo_id"],
             },
@@ -233,7 +241,7 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             return json.dumps({"count": len(todos), "todos": todos})
         elif name == "update_todo":
             new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extended_hours"))
-            updated = await update_todos(acc_id=acc_id, todo_id=int(args["todo_id"]), new_title=args.get("new_title"), new_due_at=new_due)
+            updated = await update_todos(acc_id=acc_id, todo_id=int(args["todo_id"]), new_title=args.get("new_title"), new_due_at_iso=new_due)
             if not updated:
                 return json.dumps({"error": f"Todo #{args['todo_id']} not found."})
             return json.dumps({"status": "updated", **updated})
