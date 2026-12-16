@@ -9,7 +9,7 @@ from telegram.constants import ChatAction
 from telegram.ext import ContextTypes
 from bot.llm import run_agent
 from bot.config import config
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage, create_link_code, redeem_link_code
+from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage, create_link_code, redeem_link_code, fetch_recent_notes
 from bot.scheduler import register_platform_senders
 
 logger = logging.getLogger(__name__)
@@ -188,6 +188,26 @@ async def todo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
         prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
         lines.append(f"{prefix} [#{t['id']}] {t['title']} - due {local_due}")
+
+    await update.message.reply_text("\n".join(lines))
+
+async def notes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    chat = update.effective_chat
+    if not update.message or not user or not chat:
+        return
+
+    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+
+    notes = await fetch_recent_notes(acc_id)
+
+    if not notes:
+        await update.message.reply_text("You have no notes!")
+        return
+
+    lines = [f"Notes:\n"]
+    for n in notes:
+        lines.append(f"#{n['id']} - {n['title']}\n> Category: {n['category']}\n> Content: {n['content']}")
 
     await update.message.reply_text("\n".join(lines))
 

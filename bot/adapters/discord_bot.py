@@ -11,6 +11,7 @@ from bot.database import (
     create_link_code,
     fetch_active_todos,
     get_account_llm_config,
+    fetch_recent_notes,
     get_account_timezone,
     get_or_create_account,
     get_usage_count_today,
@@ -114,6 +115,27 @@ class NudgeDiscordClient(discord.Client):
                 local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
                 prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
                 lines.append(f"{prefix} `[#{t['id']}]` {t['title']} - due **{local_due}**")
+
+            full_text = "\n".join(lines)
+            for i in range(0, len(full_text), 1900):
+                await interaction.followup.send(full_text[i : i + 1900])
+
+        @self.tree.command(name="notes", description="List your recent notes.")
+        @app_commands.allowed_contexts(guilds=False, dms=True, private_channels=False)
+        @app_commands.allowed_installs(guilds=False, users=True)
+        async def note_cmd(interaction: discord.Interaction):
+            await interaction.response.defer()
+            acc_id = await self._get_account(interaction.user)
+
+            notes = await fetch_recent_notes(acc_id)
+
+            if not notes:
+                await interaction.followup.send("You have no notes!")
+                return
+
+            lines = [f"Notes:\n"]
+            for n in notes:
+                lines.append(f"#{n['id']} - {n['title']}\n> Category: {n['category']}\n> Content: {n['content']}")
 
             full_text = "\n".join(lines)
             for i in range(0, len(full_text), 1900):
