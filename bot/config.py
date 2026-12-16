@@ -28,12 +28,12 @@ class Config:
 
 config = Config(
     tg_token=_require_env("TG_BOT_TOKEN"),
-    tg_admin_uid=int(os.getenv("TG_ADMIN_USER_ID", "0")),
-    dc_token=_require_env("DC_BOT_TOKEN"),
-    dc_admin_uid=int(os.getenv("DC_ADMIN_USER_ID", "0")),
+    tg_admin_uid=int((os.getenv("TG_ADMIN_USER_ID") or "0").strip()),
+    dc_token=os.getenv("DC_BOT_TOKEN", ""),
+    dc_admin_uid=int((os.getenv("DC_ADMIN_USER_ID") or "0").strip()),
     sk_app_token=os.getenv("SK_APP_TOKEN", ""),
     sk_bot_token=os.getenv("SK_BOT_TOKEN", ""),
-    sk_admin_uid=_require_env("SK_ADMIN_USER_ID"),
+    sk_admin_uid=os.getenv("SK_ADMIN_USER_ID", "0"),
     llm_base=_require_env("LLM_BASE_URL"),
     llm_api_key=_require_env("LLM_API_KEY"),
     llm_model=_require_env("LLM_MODEL"),

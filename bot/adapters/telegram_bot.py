@@ -68,9 +68,9 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Hey {user.first_name}, I'm Nudge, your new second brain, here to help keep track of your life!\n"
         "I can help make notes, add todo list items and give you reminders.\n\n"
         "Commands:\n"
-        "> /todo - Lists active and overdue todos\n"
-        "> /timezone <area/city> - Set your local timezone (e.g.: /timezone America/New_York)"
-        "> /setkey <provider|base_url> <api_key> <model> - Configure your own API key."
+        "> /todos - Lists active and overdue todos\n"
+        "> /timezone <area/city> - Set your local timezone (e.g.: /timezone America/New_York)\n"
+        "> /setkey <provider|base_url> <api_key> <model> - Configure your own API key.\n"
         "> /clearkey - Wipe your API key config. (Reverts to hosted default)"
     )
 
@@ -259,6 +259,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
         if not allowed:
             await update.message.reply_text(f"You've reached today's request limit. ({config.daily_limit} msgs/day.)\nLimit will reset at UTC 00:00.\n\nSlash commands will still work. Try `/todos`!")
+            return
 
     try:
         reply = await run_agent(

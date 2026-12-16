@@ -85,7 +85,7 @@ TOOL_SCHEMA = [
         "type": "function",
         "function": {
             "name": "delete_note",
-            "description": "Delete a todo from the user's todo list.",
+            "description": "Delete a note from the user's saved notes.",
             "parameters": {
                 "type": "object",
                 "properties": {

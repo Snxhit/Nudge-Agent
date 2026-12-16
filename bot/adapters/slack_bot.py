@@ -96,7 +96,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             return
 
         acc_id = await _get_account(command["user_id"])       
-        notes = fetch_recent_notes(acc_id)
+        notes = await fetch_recent_notes(acc_id)
 
         if not notes:
             await respond("You have no notes!")

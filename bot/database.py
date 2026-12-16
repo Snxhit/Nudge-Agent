@@ -438,7 +438,7 @@ async def redeem_link_code(code: str, platform: str, platform_user_id: str | int
         existing = await cur_link.fetchone()
         old_acc_id = existing["account_id"] if existing else None
 
-        if old_acc_id == await cur_link.fetchone():
+        if old_acc_id == target_acc_id:
             await db.execute("DELETE FROM link_codes WHERE code = ?", (clean_code,))
             await db.commit()
             return True, f"This {platform} account is already linked to #{target_acc_id}!"
