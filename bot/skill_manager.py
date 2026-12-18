@@ -1,4 +1,13 @@
+import ast
+import importlib.util
+import re
+import tempfile
+from pathlib import Path
+import inspect
+import json
+from skills import SKILLS_DIR, get_skill_errors, load_skills
 
+_VALID_NAME_RE = re.compile(r"^[a-z][z-z0-9_]{1,40}$")
 
 SKILL_TOOL_SCHEMAS = [
     {
@@ -74,3 +83,91 @@ SKILL_TOOL_SCHEMAS = [
         },
     },
 ]
+
+def _resolve_skill_path(skill_name: str) -> Path:
+    clean = skill_name.strip().removesuffix(".py")
+    if not _VALID_NAME_RE.match(clean):
+        raise ValueError(f"Invalid skill_name '{skill_name}'. Use lowercase, snake case.")
+    path = (SKILLS_DIR / f"{clean}.py").resolve()
+    return path
+
+def _valid_skill_code(code: str) -> str:
+    ast.parse(code)
+
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", encoding="utf-8", delete=True) as tmp:
+        tmp.write(code)
+        tmp.flush()
+
+        spec = importlib.util.spec_from_file_location("nudge_skill_dryrun", tmp.name)
+        if not spec or not spec.loader:
+            raise RuntimeError("Could not create dryrun module.")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        schema = getattr(module, "TOOL_SCHEMA", None)
+        runner = getattr(module, "run", None)
+
+        if not isinstance(schema, dict) or schema.get("type") != "function":
+            raise ValueError("TOOL_SCHEMA must be a dict with type function!")
+        fn_name = schema.get("function", {}).get("name")
+        if not fn_name or not isinstance(fn_name, str):
+            raise ValueError("TOOL_SCHEMA function name should be non-empty string.")
+        if not runner or not inspect.iscoroutinefunction(runner):
+            raise ValueError("Skill must define run function!")
+        return fn_name
+
+def execute_admin_skill_tool(name: str, args: dict) -> str:
+    if name == "list_skills":
+        files = sorted(p.stem for p in SKILLS_DIR.glob("*.py") if not p.name.startswith("_"))
+        return json.dumps({"skills": files, "errors": get_skill_errors()})
+
+    if name == "read_skill":
+        path = _resolve_skill_path(args["skill_name"])
+        if not path.exists():
+            return json.dumps({"error": f"Skill {path.stem} not found!"})
+        return json.dumps({"skill_name": path.stem, "code": path.read_text(encoding="utf-8")})
+
+    if name == "save_skill":
+        path = _resolve_skill_path(args["skill_name"])
+        code = args["code"]
+        existed = path.exists()
+
+        try:
+            fn_name = _valid_skill_code(code=code)
+        except Exception as exc:
+            return json.dumps(
+                {
+                    "status": "validation_failed",
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "hint": "Fix the error and call save_skill again.",
+                }
+            )
+
+        path.write_text(code, encoding="utf-8")
+        schemas, errors = load_skills()
+        return json.dumps(
+            {
+                "status": "updated" if existed else "created",
+                "skill_name": path.stem,
+                "tool_name": fn_name,
+                "loaded_count": len(schemas),
+                "reload_errors": errors,
+            }
+        )
+
+    if name == "delete_skill":
+        path = _resolve_skill_path(args["skill_name"])
+        if not path.exists():
+            return json.dumps({"errors": f"Skill `{path.stem}` not found."})
+        path.unlink()
+        schemas, errors = load_skills()
+        return json.dumps(
+            {
+                "status": "deleted",
+                "skill_name": path.stem,
+                "loaded_count": len(schemas),
+                "reload_errors": errors,
+            }
+        )
+
+    return json.dumps({"error": f"Unknown admin skills tool: {name}"})
