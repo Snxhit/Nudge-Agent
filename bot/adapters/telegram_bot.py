@@ -267,6 +267,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             acc_id=acc_id,
             platform="telegram",
             chat_id=chat.id,
+            is_admin=(user.id == config.tg_admin_uid),
             base_url=base_url,
             api_key=api_key,
             model=model,

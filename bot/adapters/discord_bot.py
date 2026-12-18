@@ -248,7 +248,7 @@ class NudgeDiscordClient(discord.Client):
 
         async with message.channel.typing():
             try:
-                reply = await run_agent(user_message=content, acc_id=acc_id, platform="discord", chat_id=message.author.id, base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
+                reply = await run_agent(user_message=content, acc_id=acc_id, platform="discord", chat_id=message.author.id, is_admin=(message.author.id == config.dc_admin_uid), base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
             except Exception as exc:
                 logger.exception("Discord agent error!")
                 reply = f"!! Error: {exc}"
