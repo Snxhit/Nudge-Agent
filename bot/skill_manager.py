@@ -4,8 +4,12 @@ import re
 import tempfile
 from pathlib import Path
 import inspect
+import logging
+import subprocess
 import json
 from skills import SKILLS_DIR, get_skill_errors, load_skills
+
+logger = logging.getLogger(__name__)
 
 _VALID_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 
@@ -116,6 +120,32 @@ def _valid_skill_code(code: str) -> str:
             raise ValueError("Skill must define run function!")
         return fn_name
 
+def _git_commit_skill(path: Path, action: str) -> str | None:
+    repo_root = SKILLS_DIR.parent
+    try:
+        subprocess.run(
+            ["git", "add", "--", str(path)],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        res = subprocess.run(
+            ["git", "commit", "-m", f"agent: skill({path.stem}): {action}"],
+            cwd=repo_root,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0:
+            return f"Committed: skill({path.stem}): {action}"
+        return None
+    except Exception as exc:
+        logger.warning("Git auto commited skipped for %s cuz: %s", path.name, exc)
+        return None
+
 def execute_admin_skill_tool(name: str, args: dict) -> str:
     if name == "list_skills":
         files = sorted(p.stem for p in SKILLS_DIR.glob("*.py") if not p.name.startswith("_"))
@@ -145,6 +175,8 @@ def execute_admin_skill_tool(name: str, args: dict) -> str:
 
         path.write_text(code, encoding="utf-8")
         schemas, errors = load_skills()
+        action = "updated" if existed else "created"
+        git_comm = _git_commit_skill(path, action)
         return json.dumps(
             {
                 "status": "updated" if existed else "created",
@@ -152,6 +184,7 @@ def execute_admin_skill_tool(name: str, args: dict) -> str:
                 "tool_name": fn_name,
                 "loaded_count": len(schemas),
                 "reload_errors": errors,
+                "git": git_comm,
             }
         )
 
@@ -161,12 +194,14 @@ def execute_admin_skill_tool(name: str, args: dict) -> str:
             return json.dumps({"errors": f"Skill `{path.stem}` not found."})
         path.unlink()
         schemas, errors = load_skills()
+        git_comm = _git_commit_skill(path, "deleted")
         return json.dumps(
             {
                 "status": "deleted",
                 "skill_name": path.stem,
                 "loaded_count": len(schemas),
                 "reload_errors": errors,
+                "git": git_comm,
             }
         )
 
