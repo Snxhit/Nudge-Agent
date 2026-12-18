@@ -52,7 +52,7 @@ def load_skills() -> tuple[list[dict], dict[str, str]]:
 
     return list(_skill_schemas), dict(_skill_errors)
 
-def get_skill_schema() -> list[dict]:
+def get_skill_schemas() -> list[dict]:
     return list(_skill_schemas)
 
 def get_skill_errors() -> dict[str, str]:

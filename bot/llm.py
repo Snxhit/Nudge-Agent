@@ -6,7 +6,7 @@ from openai import (AsyncOpenAI, BadRequestError)
 from zoneinfo import ZoneInfo
 from bot.config import config
 from bot.database import (to_iso, utc_now, fetch_active_todos, get_account_timezone)
-from bot.tools import (TOOL_SCHEMA, execute_tool)
+from bot.tools import (get_all_tool_schemas, execute_tool)
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
     try:
         async with asyncio.timeout(60):
             for _ in range(5):
-                reponse = await client.chat.completions.create(model=active_model, messages=messages, tools=TOOL_SCHEMA, tool_choice="auto")
+                reponse = await client.chat.completions.create(model=active_model, messages=messages, tools=get_all_tool_schemas(), tool_choice="auto")
                 msg = reponse.choices[0].message
 
                 if not msg.tool_calls:

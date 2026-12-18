@@ -17,6 +17,7 @@ from bot.database import (
     delete_todo,
     complete_todo,
 )
+from skills import get_skill_schemas, has_skill, run_skill
 
 logger = logging.getLogger(__name__)
 
@@ -192,6 +193,9 @@ TOOL_SCHEMA = [
     },
 ]
 
+def get_all_tool_schemas() -> list[dict]:
+    return TOOL_SCHEMA + get_skill_schemas()
+
 def _resolve_due_iso(due_at_utc: str | None, offset: float | None = None) -> str | None:
     if due_at_utc:
         return to_iso(parse_iso(due_at_utc))
@@ -256,6 +260,9 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             ok = await delete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "todo_id": args["todo_id"]})
 
+        if has_skill(name):
+            ctx = {"account_id": acc_id, "platform": platform, "chat_id": chat_id}
+            return await run_skill(name, args, ctx)
 
         return json.dumps({"error": f"Unknown tool."})
     except Exception as exc:

@@ -7,6 +7,7 @@ from bot.adapters.discord_bot import create_discord_client
 from bot.adapters.slack_bot import create_slack_handler
 from bot.database import init_db
 from bot.scheduler import scheduler_loop
+from skills import load_skills
 
 logging.basicConfig(format="%(asctime)s | %(levelname)s | %(name)s | %(message)s", level=logging.INFO)
 
@@ -49,6 +50,9 @@ async def run():
         slack_handler = create_slack_handler()
         scheduler_tasks.append(asyncio.create_task(slack_handler.start_async()))
         logging.info("Slack Socket Mode adapter starting...")
+
+    schemas, errors = load_skills()
+    logging.info("Loaded %s dynamic skills (with %d errors).", len(schemas), len(errors))
 
     try:
         await asyncio.Event().wait()
