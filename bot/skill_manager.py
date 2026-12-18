@@ -7,7 +7,7 @@ import inspect
 import json
 from skills import SKILLS_DIR, get_skill_errors, load_skills
 
-_VALID_NAME_RE = re.compile(r"^[a-z][z-z0-9_]{1,40}$")
+_VALID_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 
 SKILL_TOOL_SCHEMAS = [
     {
@@ -40,10 +40,10 @@ SKILL_TOOL_SCHEMAS = [
         "function": {
             "name": "save_skill",
             "description": (
-                "Admin-only; Create or overwrite a dynamic skill in skills/. Validate it via ast.parse + import, reload all skills.",
-                "The Python code MUST define:\n",
-                "1. TOOL_SCHEMA (dict with type function where function contains name, description, parameters)\n",
-                "2. async def run(args: dict, ctx: dict) -> str\n",
+                "Admin-only; Create or overwrite a dynamic skill in skills/. Validate it via ast.parse + import, reload all skills."
+                "The Python code MUST define:\n"
+                "1. TOOL_SCHEMA (dict with type function where function contains name, description, parameters)\n"
+                "2. async def run(args: dict, ctx: dict) -> str\n"
             ),
             "parameters": {
                 "type": "object",
@@ -55,10 +55,10 @@ SKILL_TOOL_SCHEMAS = [
                     "code": {
                         "type": "string",
                         "description": (
-                            "Complete Python source code for the skill.",
-                            "The solution should always be minimal. Any insanely complicated feature requests should be rejected, or split into standalone skills.",
+                            "Complete Python source code for the skill."
+                            "The solution should always be minimal. Any insanely complicated feature requests should be rejected, or split into standalone skills."
                             "Prefer using Python native libraries."
-                        )
+                        ),
                     },
                 },
                 "required": ["skill_name", "code"],

@@ -219,7 +219,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
                 return
 
         try:
-            reply = await run_agent(user_message=content, acc_id=acc_id, platform="slack", chat_id=slack_user_id, base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
+            reply = await run_agent(user_message=content, acc_id=acc_id, platform="slack", chat_id=slack_user_id, is_admin=(slack_user_id == config.sk_admin_uid), base_url=byok["base_url"] if byok else None, api_key=byok["api_key"] if byok else None, model=byok["model"] if byok else None)
         except Exception as exc:
             logger.exception("Slack agent error.")
             reply = f"Error: `{exc}`"

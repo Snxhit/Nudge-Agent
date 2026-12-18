@@ -36,7 +36,7 @@ Rules:
 _default_client = AsyncOpenAI(base_url=config.llm_base, api_key=config.llm_api_key, timeout=30.0, max_retries=1)
 _chat_history: dict[int, deque[dict]] = defaultdict(lambda: deque(maxlen=8))
 
-async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str | int, base_url: str | None = None, api_key: str | None = None, model: str | None = None):
+async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str | int, is_admin: bool = False, base_url: str | None = None, api_key: str | None = None, model: str | None = None):
     # use default client UNLESS BYOK used
     # note: BYOK is todo
     client = (
@@ -63,7 +63,7 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
     try:
         async with asyncio.timeout(60):
             for _ in range(5):
-                reponse = await client.chat.completions.create(model=active_model, messages=messages, tools=get_all_tool_schemas(), tool_choice="auto")
+                reponse = await client.chat.completions.create(model=active_model, messages=messages, tools=get_all_tool_schemas(is_admin=is_admin), tool_choice="auto")
                 msg = reponse.choices[0].message
 
                 if not msg.tool_calls:
@@ -80,7 +80,7 @@ async def run_agent(user_message: str, acc_id: int, platform: str, chat_id: str 
                     except json.JSONDecodeError:
                         fn_args = {}
 
-                    result = await execute_tool(name=tc.function.name, args=fn_args, acc_id=acc_id, platform=platform, chat_id=chat_id)
+                    result = await execute_tool(name=tc.function.name, args=fn_args, acc_id=acc_id, platform=platform, chat_id=chat_id, is_admin=is_admin)
                     messages.append(
                         {
                             "role": "tool",

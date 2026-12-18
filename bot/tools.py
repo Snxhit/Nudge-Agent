@@ -19,6 +19,10 @@ from bot.database import (
 )
 from skills import get_skill_schemas, has_skill, run_skill
 
+from bot.skill_manager import execute_admin_skill_tool, SKILL_TOOL_SCHEMAS
+
+_ADMIN_SKILL_NAMES = {s["function"]["name"] for s in SKILL_TOOL_SCHEMAS}
+
 logger = logging.getLogger(__name__)
 
 TOOL_SCHEMA = [
@@ -193,8 +197,11 @@ TOOL_SCHEMA = [
     },
 ]
 
-def get_all_tool_schemas() -> list[dict]:
-    return TOOL_SCHEMA + get_skill_schemas()
+def get_all_tool_schemas(is_admin: bool = False) -> list[dict]:
+    schemas = TOOL_SCHEMA + get_skill_schemas()
+    if is_admin:
+        schemas = schemas + SKILL_TOOL_SCHEMAS
+    return schemas
 
 def _resolve_due_iso(due_at_utc: str | None, offset: float | None = None) -> str | None:
     if due_at_utc:
@@ -203,7 +210,7 @@ def _resolve_due_iso(due_at_utc: str | None, offset: float | None = None) -> str
         return to_iso(utc_now() + timedelta(hours=float(offset)))
     return None
 
-async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_id: str | int) -> str:
+async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_id: str | int, is_admin: bool = False) -> str:
     try:
         if name == "add_reminder":
             if args.get("delay_minutes") is not None:
@@ -259,6 +266,11 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
         elif name == "delete_todo":
             ok = await delete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "todo_id": args["todo_id"]})
+
+        if name in _ADMIN_SKILL_NAMES:
+            if not is_admin:
+                return json.dumps({"error": "Admin-only tool."})
+            return execute_admin_skill_tool(name, args)
 
         if has_skill(name):
             ctx = {"account_id": acc_id, "platform": platform, "chat_id": chat_id}
