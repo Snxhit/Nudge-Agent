@@ -1,8 +1,10 @@
 import logging
 from typing import Awaitable, Callable
 import asyncio
+from bot.config import config
+from bot.llm import run_agent
 from telegram.ext import ContextTypes
-from bot.database import fetch_due_reminders, mark_reminder_sent, fetch_newly_overdue_todos, mark_overdue_prompted
+from bot.database import fetch_due_reminders, mark_reminder_sent, fetch_newly_overdue_todos, mark_overdue_prompted, get_account_llm_config, check_and_increment_usage
 
 logger = logging.getLogger(__name__)
 
@@ -19,13 +21,45 @@ def register_platform_senders(platform: str, reminder_sender: ReminderSender, ov
 
 async def process_tick():
     due_items = await fetch_due_reminders()
+
     for item in due_items:
         sender = _reminder_senders.get(item["platform"])
         if not sender:
             continue
+
+        msg = item["message"]
+        action = item.get("action_prompt")
+
+        if action:
+            acc_id = item["account_id"]
+            byok = await get_account_llm_config(acc_id)
+
+            allowed = True
+            if not byok:
+                allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
+
+            if not allowed:
+                msg = f"{item['message']}\n\n!! Action didn't run: Daily limit exceeded!\n- Original prompt: {item['action_prompt']}"
+            else:
+                try:
+                    result = await run_agent(
+                        user_message=f"[Scheduled Action - Reminder #{item['id']}: {item['message']}]\n{action}",
+                        acc_id=acc_id,
+                        platform=item['platform'],
+                        chat_id=item['chat_id'],
+                        is_admin=False,
+                        base_url=byok["base_url"] if byok else None,
+                        api_key=byok["api_key"] if byok else None,
+                        model=byok["model"] if byok else None,
+                    )
+                    msg = f"{item['message']}\n\n{result}"
+                except Exception as exc:
+                    logger.exception("Smart action failed for reminder #%s", item['id'])
+                    msg = f"{item['message']}\n\n!! Action didn't run: {str(exc)}\n- Original prompt: {item['action_prompt']}"
+
         try:
-            await sender(item["chat_id"], item["message"])
-            await mark_reminder_sent(item["id"])
+            await sender(item['chat_id'], msg)
+            await mark_reminder_sent(item['id'])
             logger.info("Sent reminder #%s via %s", item["id"], item["platform"])
         except Exception:
             logger.exception("Failed to send reminder #%s via %s", item["id"], item["platform"])

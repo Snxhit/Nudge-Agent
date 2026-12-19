@@ -156,7 +156,7 @@ async def insert_reminder(acc_id: int, platform: str, chat_id: str | int, messag
         cursor = await db.execute(
             """
             INSERT INTO reminders (account_id, todo_id, message, action_prompt, due_at, platform, chat_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (acc_id, todo_id, message.strip(), action, due_at_iso, platform, str(chat_id), to_iso(utc_now())),
         )
