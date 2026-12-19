@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     account_id INTEGER NOT NULL,
     todo_id INTEGER,
     message TEXT NOT NULL,
+    action_prompt TEXT,
     due_at TEXT NOT NULL,
     is_sent INTEGER NOT NULL DEFAULT 0,
     platform TEXT NOT NULL,

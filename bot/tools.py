@@ -105,12 +105,19 @@ TOOL_SCHEMA = [
             "name": "add_reminder",
             "description": (
                 "Schedule a one-off reminder for an event. (ex.: a meeting, class)"
+                "Optionally provide a `action_prompt` if the LLM is needed at the time the reminder fires."
+                "The `action_prompt` should be left empty in case of vanilla reminders."
+                "If the user asks to be reminded EVERYDAY about the same thing, at every reminder fire, you would add the action prompt to add another reminder for the next day."
                 "Provide a message and EITHER a delay_minutes or a due_at_utc (YYYY-MM-DDTHH:MM:SSZ)"
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "message": {"type": "string", "description": "What to remind the user about."},
+                    "action_prompt": {
+                        "type": "string",
+                        "description": "Optional instruction for the LLM to execute when this reminder fires (e.g.: `At 9 PM tomorrow, show me my todos`)",
+                    },
                     "delay_minutes": {"type": "integer", "description": "Minutes from now until the reminder fires."},
                     "due_at_utc": {"type": "string", "description": "Exact UTC timestamp in format YYYY-MM-DDTHH:MM:SSZ.",
                     },
@@ -220,8 +227,8 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             else:
                 return json.dumps({"error": "Provide either delay_minutes or due_at_utc."})
 
-            rem_id = await insert_reminder(acc_id=acc_id, platform=platform, chat_id=chat_id, message=args["message"], due_at_iso=due_iso)
-            return json.dumps({"status": "scheduled", "reminder_id": rem_id, "due_at_utc": due_iso})
+            rem_id = await insert_reminder(acc_id=acc_id, platform=platform, chat_id=chat_id, message=args["message"], due_at_iso=due_iso, action_prompt=args.get("action_prompt"))
+            return json.dumps({"status": "scheduled", "reminder_id": rem_id, "due_at_utc": due_iso, "action": bool(args.get("action_prompt"))})
         elif name == "save_note":
             note_id = await insert_note(acc_id=acc_id, title=args["title"], content=args["content"], category=args.get("category", "general"))
             return json.dumps({"status": "saved", "note_id": note_id, "title": args["title"]})

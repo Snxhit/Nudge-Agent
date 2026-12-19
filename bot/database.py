@@ -150,14 +150,15 @@ async def delete_note(acc_id: int, note_id: int) -> bool:
         await db.commit()
         return cursor.rowcount > 0
 
-async def insert_reminder(acc_id: int, platform: str, chat_id: str | int, message: str, due_at_iso: str, todo_id: int | None = None):
+async def insert_reminder(acc_id: int, platform: str, chat_id: str | int, message: str, due_at_iso: str, todo_id: int | None = None, action_prompt: str | None = None):
+    action = action_prompt.strip() if action_prompt else None
     async with get_db() as db:
         cursor = await db.execute(
             """
-            INSERT INTO reminders (account_id, todo_id, message, due_at, platform, chat_id, created_at)
+            INSERT INTO reminders (account_id, todo_id, message, action_prompt, due_at, platform, chat_id, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (acc_id, todo_id, message.strip(), due_at_iso, platform, str(chat_id), to_iso(utc_now())),
+            (acc_id, todo_id, message.strip(), action, due_at_iso, platform, str(chat_id), to_iso(utc_now())),
         )
         await db.commit()
         return cursor.lastrowid
@@ -168,7 +169,7 @@ async def fetch_due_reminders(platform: str | None = None) -> list[dict]:
         if platform:
             cursor = await db.execute(
                 """
-                SELECT id, account_id, todo_id, message, due_at, platform, chat_id
+                SELECT id, account_id, todo_id, message, action_prompt, due_at, platform, chat_id
                 FROM reminders
                 WHERE platform = ? AND is_sent = 0 AND due_at <= ?
                 ORDER BY due_at ASC
@@ -178,7 +179,7 @@ async def fetch_due_reminders(platform: str | None = None) -> list[dict]:
         else:
             cursor = await db.execute(
                 """
-                SELECT id, account_id, todo_id, message, due_at, platform, chat_id
+                SELECT id, account_id, todo_id, message, action_prompt, due_at, platform, chat_id
                 FROM reminders
                 WHERE is_sent = 0 AND due_at <= ?
                 ORDER BY due_at ASC
