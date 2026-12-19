@@ -219,6 +219,7 @@ def _resolve_due_iso(due_at_utc: str | None, offset: float | None = None) -> str
 
 async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_id: str | int, is_admin: bool = False) -> str:
     try:
+
         if name == "add_reminder":
             if args.get("delay_minutes") is not None:
                 due_iso = to_iso(utc_now() + timedelta(minutes=int(args["delay_minutes"])))
@@ -229,34 +230,42 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
 
             rem_id = await insert_reminder(acc_id=acc_id, platform=platform, chat_id=chat_id, message=args["message"], due_at_iso=due_iso, action_prompt=args.get("action_prompt"))
             return json.dumps({"status": "scheduled", "reminder_id": rem_id, "due_at_utc": due_iso, "action": bool(args.get("action_prompt"))})
+
         elif name == "save_note":
             note_id = await insert_note(acc_id=acc_id, title=args["title"], content=args["content"], category=args.get("category", "general"))
             return json.dumps({"status": "saved", "note_id": note_id, "title": args["title"]})
+
         elif name == "search_notes":
             notes = await query_notes(acc_id=acc_id, keyword=args["keyword"])
             return json.dumps({"count": len(notes), "notes": notes})
+
         elif name == "list_notes":
             limit = min(int(args.get("limit", 10)), 25)
             notes = await fetch_recent_notes(acc_id=acc_id, limit=limit)
             return json.dumps({"count": len(notes), "notes": notes})
+
         elif name == "update_note":
             note_id = int(args["note_id"])
             updated = await update_note(acc_id=acc_id, note_id=note_id, title=args.get("new_title"), content=args.get("new_content"), category=args.get("new_category"))
             if not updated:
                 return json.dumps({"status": "not_found", "note_id": note_id})
             return json.dumps({"status": "updated"})
+
         elif name == "delete_note":
             ok = await delete_note(acc_id=acc_id, note_id=int(args["note_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "note_id": args["note_id"]})
+
         elif name == "add_todo":
             due_iso = _resolve_due_iso(args.get("due_at_utc"), args.get("due_in_hours"))
             if not due_iso:
                 return json.dumps({"error": "Provide due_at_utc or due_in_hours!"})
             created = await insert_todo(acc_id=acc_id, title=args["title"], due_at_iso=due_iso, platform=platform, chat_id=chat_id)
             return json.dumps({"status": "created", **created})
+
         elif name == "list_todos":
             todos = await fetch_active_todos(acc_id=acc_id)
             return json.dumps({"count": len(todos), "todos": todos})
+
         elif name == "update_todo":
             todo_id = int(str(args["todo_id"]).lstrip("#"))
             new_due = _resolve_due_iso(args.get("new_due_at_utc"), args.get("extend_hours"))
@@ -267,9 +276,11 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             if not updated:
                 return json.dumps({"error": f"Todo #{todo_id} not found."})
             return json.dumps({"status": "updated", **updated})
+
         elif name == "complete_todo":
             ok = await complete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "completed" if ok else "not_found", "todo_id": args["todo_id"]})
+
         elif name == "delete_todo":
             ok = await delete_todo(acc_id=acc_id, todo_id=int(args["todo_id"]))
             return json.dumps({"status": "deleted" if ok else "not_found", "todo_id": args["todo_id"]})
@@ -284,6 +295,7 @@ async def execute_tool(name: str, args: dict, acc_id: int, platform: str, chat_i
             return await run_skill(name, args, ctx)
 
         return json.dumps({"error": f"Unknown tool."})
+
     except Exception as exc:
         logger.exception("execute_tool failure: name=%s args=%s", name, args)
         return json.dumps({"error": str(exc)})
