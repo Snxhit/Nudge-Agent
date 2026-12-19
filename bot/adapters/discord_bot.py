@@ -120,17 +120,8 @@ class NudgeDiscordClient(discord.Client):
             tz_obj = ZoneInfo(tz_name)
             todos = await fetch_active_todos(acc_id)
 
-            if not todos:
-                await interaction.followup.send("No active todos. You're all caught up!")
-                return
+            full_text = m.todo_list(todos, tz_name, parse_iso)
 
-            lines = [f"!! **Active Todos:**"]
-            for t in todos:
-                local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
-                prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
-                lines.append(f"{prefix} `[#{t['id']}]` {t['title']} - due **{local_due}**")
-
-            full_text = "\n".join(lines)
             for i in range(0, len(full_text), 1900):
                 await interaction.followup.send(full_text[i : i + 1900])
 

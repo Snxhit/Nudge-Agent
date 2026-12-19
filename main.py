@@ -1,6 +1,7 @@
 import logging
 import asyncio
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler, Defaults
+from telegram.constants import ParseMode
 from bot.config import config
 from bot.adapters.telegram_bot import start_command, handle_message, error_handler, handle_todo_callback, timezone_command, todo_command, setkey_command, clearkey_command, usage_command, setup_telegram_scheduler, link_command, notes_command
 from bot.adapters.discord_bot import create_discord_client
@@ -16,7 +17,7 @@ async def post_init(tg_application: Application):
     logging.info("SQLite database initialised in WAL mode.")
 
 async def run():
-    tg_app = Application.builder().token(config.tg_token).build()
+    tg_app = Application.builder().token(config.tg_token).defaults(Defaults(parse_mode=ParseMode.HTML)).build()
     tg_app.add_handler(CommandHandler("start", start_command))
     tg_app.add_handler(CommandHandler("link", link_command))
     tg_app.add_handler(CommandHandler("setkey", setkey_command))

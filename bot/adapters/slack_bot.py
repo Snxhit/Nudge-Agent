@@ -88,16 +88,9 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         tz_obj = ZoneInfo(tz_name)
         todos = await fetch_active_todos(acc_id)
 
-        if not todos:
-            await respond("No active todos!")
-            return
+        lines = m.todo_list(todos, tz_name, parse_iso)
 
-        lines = ["Active Todos:"]
-        for t in todos:
-            local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
-            prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
-            lines.append(f"{prefix} `[#{t['id']}]` {t['title']} - due {local_due}")
-        await _respond_chunked(respond, "\n".join(lines))
+        await _respond_chunked(respond, lines)
 
     @slack_app.command("/notes")
     async def note_cmd(ack, command, respond):

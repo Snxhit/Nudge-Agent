@@ -199,17 +199,9 @@ async def todo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tz_obj = ZoneInfo(tz_name)
     todos = await fetch_active_todos(acc_id=acc_id)
 
-    if not todos:
-        await update.message.reply_text("No active todos. You're all caught up!")
-        return
+    lines = m.todo_list(todos, tz_name, parse_iso)
 
-    lines = [f"Active Todos ({tz_name}):\n"]
-    for t in todos:
-        local_due = parse_iso(t["due_at"]).astimezone(tz_obj).strftime("%b %d, %I:%M %p %Z")
-        prefix = "!! OVERDUE" if t["status"] == "overdue_prompted" else "-"
-        lines.append(f"{prefix} [#{t['id']}] {t['title']} - due {local_due}")
-
-    await update.message.reply_text("\n".join(lines))
+    await update.message.reply_text(lines)
 
 async def notes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
