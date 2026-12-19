@@ -30,8 +30,11 @@ from bot.database import (
 )
 from bot.llm import run_agent
 from bot.scheduler import register_platform_senders
+from bot.messages import Msg
 
 logger = logging.getLogger(__name__)
+
+m = Msg("telegram")
 
 PROVIDER_PRESETS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
@@ -83,15 +86,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tz_name = await get_account_timezone(acc_id)
     byok = await get_account_llm_config(acc_id)
     key_status = f"BYOK ({byok['model']})" if byok else "Hosted Default"
-    await update.message.reply_text(
-        f"Hey {user.first_name}, I'm Nudge, your new second brain, here to help keep track of your life!\n"
-        "I can help make notes, add todo list items and give you reminders.\n\n"
-        "Commands:\n"
-        "> /todos - Lists active and overdue todos\n"
-        "> /timezone <area/city> - Set your local timezone (e.g.: /timezone America/New_York)\n"
-        "> /setkey <provider|base_url> <api_key> <model> - Configure your own API key.\n"
-        "> /clearkey - Wipe your API key config. (Reverts to hosted default)"
-    )
+    await update.message.reply_text(m.welcome(user.first_name, acc_id))
 
 async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user

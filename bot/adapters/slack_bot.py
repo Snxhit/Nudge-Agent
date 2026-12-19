@@ -25,8 +25,11 @@ from bot.database import (
 )
 from bot.llm import run_agent
 from bot.scheduler import register_platform_senders
+from bot.messages import Msg
 
 logger = logging.getLogger(__name__)
+
+m = Msg("slack")
 
 PROVIDER_PRESETS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
@@ -46,8 +49,14 @@ async def _respond_chunked(respond, text: str):
 def create_slack_handler() -> AsyncSocketModeHandler:
     slack_app = AsyncApp(token=config.sk_bot_token)
 
-    async def _get_account(slack_uid: str) -> int:
-        return await get_or_create_account(platform="slack", platform_uid=slack_uid, chat_id=slack_uid)
+    async def _get_account(slack_uid: str, username: str) -> int:
+        acc_id, is_new = await get_or_create_account(platform="slack", platform_uid=slack_uid, chat_id=slack_uid)
+        logger.info("Is new?: %s", is_new)
+        if is_new:
+            text = m.welcome(username, acc_id)
+            await slack_app.client.chat_postMessage(channel=slack_uid, text=text)
+
+        return acc_id
 
     @slack_app.command("/link")
     async def link_cmd(ack, command, respond):
@@ -57,7 +66,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             return
 
         slack_user_id = command["user_id"]
-        acc_id = await _get_account(slack_uid=slack_user_id)
+        acc_id = await _get_account(slack_uid=slack_user_id, username=command["user_name"])
         code = (command.get("text") or "").strip()
 
         if not code:
@@ -74,7 +83,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])
+        acc_id = await _get_account(command["user_id"], username=command["user_name"])
         tz_name = await get_account_timezone(acc_id)
         tz_obj = ZoneInfo(tz_name)
         todos = await fetch_active_todos(acc_id)
@@ -97,7 +106,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])       
+        acc_id = await _get_account(command["user_id"], command["user_name"])
         notes = await fetch_recent_notes(acc_id)
 
         if not notes:
@@ -117,7 +126,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])
+        acc_id = await _get_account(command["user_id"], command["user_name"])
         tz_arg = (command.get("text") or "").strip()
 
         if not tz_arg:
@@ -141,7 +150,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])
+        acc_id = await _get_account(command["user_id"], username=command["user_name"])
         byok = await get_account_llm_config(acc_id)
         if byok:
             await respond("Mode: BYOK\nUnlimited usage.")
@@ -158,7 +167,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])
+        acc_id = await _get_account(command["user_id"], command["user_name"])
         await clear_account_llm_config(acc_id)
         await respond("Removed BYOK credentials.")
 
@@ -169,7 +178,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
             await respond("Nudge Agent only works in Direct Messages!")
             return
 
-        acc_id = await _get_account(command["user_id"])
+        acc_id = await _get_account(command["user_id"], command["user_name"])
         args = (command.get("text") or "").split()
 
         if len(args) < 2:
@@ -200,7 +209,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         await respond(f"Encypted key and saved model.")
 
     @slack_app.event("message")
-    async def handle_dm(event: dict, say):
+    async def handle_dm(event: dict, say, client):
         if event.get("bot_id") or event.get("subtype"):
             return
         if event.get("channel_type") != "im":
@@ -211,7 +220,11 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         if not slack_user_id or not content:
             return
 
-        acc_id = await _get_account(slack_uid=slack_user_id)
+        user_info = await client.users_info(user=slack_user_id)
+        profile = user_info["user"]
+        username = profile.get("name")
+
+        acc_id = await _get_account(slack_uid=slack_user_id, username=username)
 
         byok = await get_account_llm_config(acc_id)
         if not byok:

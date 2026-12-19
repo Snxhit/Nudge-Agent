@@ -59,7 +59,7 @@ async def init_db() -> None:
         await db.executescript(schema_sql)
         await db.commit()
 
-async def get_or_create_account(platform: str, platform_uid: str | int, chat_id: str | int, username: str | None = None) -> int:
+async def get_or_create_account(platform: str, platform_uid: str | int, chat_id: str | int, username: str | None = None) -> tuple[int, bool]:
     p_uid = str(platform_uid)
     c_id = str(chat_id)
     now = to_iso(utc_now())
@@ -81,7 +81,7 @@ async def get_or_create_account(platform: str, platform_uid: str | int, chat_id:
                 (c_id, username, platform, p_uid),
             )
             await db.commit()
-            return account_id
+            return account_id, False
 
         acc_cursor = await db.execute(
             "INSERT INTO accounts (timezone, created_at) VALUES ('UTC', ?)",
@@ -98,7 +98,7 @@ async def get_or_create_account(platform: str, platform_uid: str | int, chat_id:
         )
 
         await db.commit()
-        return account_id
+        return account_id, True
 
 async def get_account_timezone(acc_id: int) -> str:
     async with get_db() as db:
