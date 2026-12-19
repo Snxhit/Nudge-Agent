@@ -26,8 +26,11 @@ from bot.database import (
 )
 from bot.llm import run_agent
 from bot.scheduler import register_platform_senders
+from bot.messages import Msg
 
 logger = logging.getLogger(__name__)
+
+m = Msg("discord")
 
 PROVIDER_PRESETS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.1-flash-lite"),
@@ -87,8 +90,11 @@ class NudgeDiscordClient(discord.Client):
     async def on_ready(self):
         logger.info("Discord adapter connected.")
 
-    async def _get_account(self, user: discord.abc.User) -> int:
-        return await get_or_create_account(platform="discord", platform_uid=user.id, chat_id=user.id, username=str(user))
+    async def _get_account(self, user: discord.User | discord.Member) -> int:
+        acc_id, is_new = await get_or_create_account(platform="discord", platform_uid=user.id, chat_id=user.id, username=str(user))
+        if is_new:
+            await user.send(m.welcome(user.display_name or str(user), acc_id))
+        return acc_id
 
     def _register_slash_commands(self):
         @self.tree.command(name="link", description="Generates or redeems a cross platform account linking code.")
