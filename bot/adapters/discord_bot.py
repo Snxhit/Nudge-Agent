@@ -240,7 +240,7 @@ class NudgeDiscordClient(discord.Client):
 
         acc_id = await self._get_account(message.author)
         byok = await get_account_llm_config(acc_id)
-        if not byok:
+        if not byok and str(message.author.id) != str(config.dc_admin_uid):
             allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
             if not allowed:
                 await message.channel.send(f"!! Daily limit reached! ({config.daily_limit} msgs). Add your own key with /setkey.")

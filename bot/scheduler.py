@@ -35,7 +35,16 @@ async def process_tick():
             byok = await get_account_llm_config(acc_id)
 
             allowed = True
-            if not byok:
+
+            admin_uid = ""
+            if (item['platform'] == "telegram"):
+                admin_uid = config.tg_admin_uid
+            elif (item['platform'] == "discord"):
+                admin_uid = config.dc_admin_uid
+            else:
+                admin_uid = config.sk_admin_uid
+
+            if not byok and str(item['chat_id']) != str(admin_uid):
                 allowed, _ = await check_and_increment_usage(acc_id, config.daily_limit)
 
             if not allowed:
