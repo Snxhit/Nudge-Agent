@@ -1,12 +1,14 @@
 import asyncio
-import logging
 import json
+import logging
 from collections import defaultdict, deque
-from openai import (AsyncOpenAI, BadRequestError)
 from zoneinfo import ZoneInfo
+
+from openai import AsyncOpenAI, BadRequestError
+
 from bot.config import config
-from bot.database import (to_iso, utc_now, fetch_active_todos, get_account_timezone)
-from bot.tools import (get_all_tool_schemas, execute_tool)
+from bot.database import fetch_active_todos, get_account_timezone, to_iso, utc_now
+from bot.tools import execute_tool, get_all_tool_schemas
 
 logger = logging.getLogger(__name__)
 

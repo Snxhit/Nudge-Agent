@@ -1,4 +1,5 @@
 from cryptography.fernet import Fernet
+
 from bot.config import config
 
 _fernet = Fernet(config.fernet_key.encode("utf-8"))

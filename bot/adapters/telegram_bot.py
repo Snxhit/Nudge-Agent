@@ -1,15 +1,34 @@
-import logging
 import asyncio
-from telegram import InlineKeyboardMarkup, InlineKeyboardButton
+import logging
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from openai import (AsyncOpenAI, BadRequestError)
-from telegram import Update
-from telegram.error import NetworkError
+
+from openai import AsyncOpenAI, BadRequestError
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction
+from telegram.error import NetworkError
 from telegram.ext import ContextTypes
-from bot.llm import run_agent
+
 from bot.config import config
-from bot.database import get_or_create_account, to_iso, utc_now, fetch_active_todos, delete_todo, update_todos, get_account_timezone, update_account_timezone, parse_iso, get_account_llm_config, set_account_llm_config, clear_account_llm_config, get_usage_count_today, check_and_increment_usage, create_link_code, redeem_link_code, fetch_recent_notes
+from bot.database import (
+    check_and_increment_usage,
+    clear_account_llm_config,
+    create_link_code,
+    delete_todo,
+    fetch_active_todos,
+    fetch_recent_notes,
+    get_account_llm_config,
+    get_account_timezone,
+    get_or_create_account,
+    get_usage_count_today,
+    parse_iso,
+    redeem_link_code,
+    set_account_llm_config,
+    to_iso,
+    update_account_timezone,
+    update_todos,
+    utc_now,
+)
+from bot.llm import run_agent
 from bot.scheduler import register_platform_senders
 
 logger = logging.getLogger(__name__)

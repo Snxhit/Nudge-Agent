@@ -1,18 +1,21 @@
 import logging
 from typing import Optional
-from openai import AsyncOpenAI
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 import discord
-from bot.llm import run_agent
-from bot.config import config
 from discord import app_commands
+from openai import AsyncOpenAI
+
+from bot.config import config
 from bot.database import (
+    check_and_increment_usage,
     clear_account_llm_config,
     create_link_code,
+    delete_todo,
     fetch_active_todos,
     fetch_overdue_prompted_todos,
-    get_account_llm_config,
     fetch_recent_notes,
+    get_account_llm_config,
     get_account_timezone,
     get_or_create_account,
     get_usage_count_today,
@@ -20,9 +23,8 @@ from bot.database import (
     redeem_link_code,
     set_account_llm_config,
     update_account_timezone,
-    delete_todo,
-    check_and_increment_usage,
 )
+from bot.llm import run_agent
 from bot.scheduler import register_platform_senders
 
 logger = logging.getLogger(__name__)

@@ -1,9 +1,8 @@
 import importlib.util
-import logging
 import inspect
+import logging
 from pathlib import Path
 from typing import Awaitable, Callable
-
 
 logger = logging.getLogger(__name__)
 
