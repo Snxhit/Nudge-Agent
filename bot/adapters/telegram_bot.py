@@ -50,13 +50,19 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     logger.error("Unhandled exception: ", exc_info=context.error)
 
+async def _get_account(platform: str, platform_uid: str | int, chat_id: str | int, update: Update, username: str | None = None) -> int:
+    acc_id, is_new = await get_or_create_account(platform, platform_uid, chat_id, username)
+    if is_new and update.effective_chat:
+        await update.effective_chat.send_message(m.welcome(username, acc_id))
+    return acc_id
+
 async def link_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     chat = update.effective_chat
     if not update.message or not user or not chat:
         return None
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
 
     if not context.args:
         code = await create_link_code(acc_id)
@@ -82,7 +88,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
     tz_name = await get_account_timezone(acc_id)
     byok = await get_account_llm_config(acc_id)
     key_status = f"BYOK ({byok['model']})" if byok else "Hosted Default"
@@ -99,7 +105,7 @@ async def setkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
     args = context.args or []
 
     if len(args) < 2:
@@ -147,7 +153,7 @@ async def clearkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return None
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
     await clear_account_llm_config(acc_id)
     await update.message.reply_text("Removed your BYOK credentials. Will now use the Hosted Default!")
 
@@ -157,7 +163,7 @@ async def timezone_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
 
     if not context.args:
         current_tz = await get_account_timezone(acc_id=acc_id)
@@ -188,7 +194,7 @@ async def todo_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
     tz_name = await get_account_timezone(acc_id)
     tz_obj = ZoneInfo(tz_name)
     todos = await fetch_active_todos(acc_id=acc_id)
@@ -211,7 +217,7 @@ async def notes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
 
     notes = await fetch_recent_notes(acc_id)
 
@@ -231,7 +237,7 @@ async def usage_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not user or not chat:
         return None
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
     byok = await get_account_llm_config(acc_id)
 
     if byok:
@@ -256,7 +262,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text or not user or not chat:
         return
 
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
 
     byok = await get_account_llm_config(acc_id=acc_id)
 
@@ -300,7 +306,7 @@ async def handle_todo_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     await query.answer()
-    acc_id = await get_or_create_account("telegram", user.id, chat.id, user.username)
+    acc_id = await _get_account("telegram", user.id, chat.id, update, user.username)
 
     action, raw_id = query.data.split(":", 1)
     todo_id = int(raw_id)
