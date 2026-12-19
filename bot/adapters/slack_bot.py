@@ -111,7 +111,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         await _respond_chunked(respond, "\n".join(lines))
 
     @slack_app.command("/timezone")
-    async def todo_cmd(ack, command, respond):
+    async def timezone_cmd(ack, command, respond):
         await ack()
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
@@ -135,7 +135,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         await respond(f"Timezone updated `{tz_arg}`.")
 
     @slack_app.command("/usage")
-    async def todo_cmd(ack, command, respond):
+    async def usage_cmd(ack, command, respond):
         await ack()
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
@@ -152,7 +152,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
                 await respond("Mode: Admin\nUnlimited usage.")
 
     @slack_app.command("/clearkey")
-    async def todo_cmd(ack, command, respond):
+    async def clearkey_cmd(ack, command, respond):
         await ack()
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
@@ -163,7 +163,7 @@ def create_slack_handler() -> AsyncSocketModeHandler:
         await respond("Removed BYOK credentials.")
 
     @slack_app.command("/setkey")
-    async def todo_cmd(ack, command, respond):
+    async def setkey_cmd(ack, command, respond):
         await ack()
         if not _is_dm_command(command):
             await respond("Nudge Agent only works in Direct Messages!")
