@@ -3,6 +3,7 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiosqlite
 
@@ -29,6 +30,13 @@ def _compute_lead_reminder_iso(due_dt: datetime) -> str | None:
     if lead_dt > utc_now():
         return to_iso(lead_dt)
     return None
+
+def format_user_dt(iso_str: str, tz_name: str = "UTC", fmt: str = "%b %d, %Y %I:%M %p %Z") -> str:
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("UTC")
+    return parse_iso(iso_str).astimezone(tz).strftime(fmt)
 
 @asynccontextmanager
 async def get_db():
